@@ -2,6 +2,16 @@
 
 The roadmap is organized as vertical slices. A milestone should produce a usable behavior, not merely another abstraction layer.
 
+## Current priority — Release and real-user validation
+
+seltrans already has a useful reading-to-notebook workflow. The immediate product goal is to make that workflow easy for other Linux users to discover, install, configure, and use in daily reading.
+
+The initial audience remains Chinese-speaking learners who read English technical documentation, books, articles, and papers on Fedora / GNOME / Wayland.
+
+Positioning: **Turn everyday reading into language learning.** Translation is the entry point, not the entire product.
+
+The release and adoption track (R1–R3) below complements the engineering milestones (M0–M9); it does not renumber or replace them. Prioritize R1 before adding nonessential capabilities. M8 remains the next major learning feature and may proceed alongside early user validation; it is not a prerequisite for the first public release. Use real-user feedback to prioritize M6, M7, M9 and later expansion.
+
 ## M0 — Repository bootstrap
 
 - [x] Product vision and requirements
@@ -196,6 +206,58 @@ Potential work:
 
 Exit condition: common invocations feel immediate, without unnecessary architectural complexity.
 
+## R1 — First public release and Fedora onboarding (P0)
+
+Goal:
+
+```text
+discover seltrans -> install without a compiler -> configure -> first successful Alt+Q -> save a learning item
+```
+
+Tasks:
+
+- [ ] Choose a project license and add LICENSE; audit attribution and redistribution terms for bundled dependencies, IPA data, and other distributed assets.
+- [ ] Publish a tagged v0.1.0 GitHub Release with release notes, prebuilt Fedora RPMs for verified architectures, and checksums.
+- [ ] Automate release builds and validate packages on clean supported Fedora installations; document supported Fedora versions and architectures rather than promising untested compatibility.
+- [ ] Set up a Fedora COPR repository for DNF installation and updates; verify actual install/upgrade instructions before publishing them.
+- [ ] Simplify first-run provider setup: guide users through endpoint, model, credentials and connection testing; explain that users supply their own provider and may incur API costs. Keep secrets in environment variables or an OS secret store, not plaintext configuration or the learning database.
+- [ ] Guide users through GNOME shortcut setup, including conflicts, and optional login startup. Keep GNOME responsible for global shortcuts; preserve the resident app and lightweight trigger contract.
+- [ ] Provide actionable errors for missing credentials, unavailable selection, provider failure, and a non-running resident.
+- [ ] Complete outstanding desktop acceptance for M1–M5 on the declared platform; verify repeated selection, rapid invocations, word/passage modes, pronunciation, notebook persistence, update and uninstall behavior. Preserve learning data across upgrades and ordinary uninstall.
+- [ ] Put a 20–30 second demo GIF/video and a concise install/quick-start section near the top of the README. Show selection, Alt+Q, contextual notes, pronunciation and saving an expression with its reading context.
+- [ ] Add a Chinese README, link language versions, improve GitHub repository description/topics, and document privacy, platform limits, provider setup, and how to report bugs.
+
+Exit condition: a new user on a supported Fedora/GNOME/Wayland system can install a published binary package, configure a supported provider, translate a passage, look up a word and save a learning item without building from source or reading architecture documents. The maintainer has verified the advertised installation paths.
+
+## R2 — Early users and feedback (P0)
+
+Goal: validate the product through actual repeated use rather than stars alone.
+
+Tasks:
+
+- [ ] Invite early Chinese-speaking Linux users through V2EX and relevant Linux communities; then share the demo in r/Fedora and r/gnome, following each community's posting rules.
+- [ ] State the current English-to-Simplified-Chinese scope, supported desktop environment, and bring-your-own-provider requirement clearly in announcements.
+- [ ] Provide a lightweight issue/feedback template covering desktop environment, Fedora version, installation, provider setup and reading workflow; ask users to redact selections, credentials and personal information.
+- [ ] Prioritize onboarding blockers, selection reliability, translation quality, warm-invocation responsiveness and notebook usability based on reported friction.
+- [ ] Ask willing early users for follow-up feedback after one week and one month; use aggregate public release downloads and voluntary feedback, not default telemetry.
+- [ ] Treat ten external users who report sustained daily or near-daily use over a month as an aspirational validation target, not a release gate or a claim of measured adoption.
+
+Exit condition: external users can independently install and use seltrans, recurring feedback identifies the most valuable improvements, and the maintainer can distinguish installation problems from product-value problems.
+
+## R3 — Broader distribution and reach (P1/P2)
+
+Tasks:
+
+- [ ] After R1/R2, share a polished release with GNOME Discourse, relevant Rust/Linux communities, and Show HN where appropriate.
+- [ ] Approach Linux software media and directories (e.g. OMG! Linux, It's FOSS, LinuxLinks, Awesome Linux Software) once the release meets their current submission requirements.
+- [ ] P1: evaluate configurable target language and UI localization based on demonstrated demand; keep the initial English-to-Chinese workflow working. Validate prompts, rendered notes and notebook/review behavior for any newly advertised language.
+- [ ] P2: prototype Flathub/Flatpak packaging and verify sandbox-compatible primary selection, global shortcut invocation, resident IPC, startup, audio and data access before committing to distribution. Do not introduce broad sandbox permissions or compromise explicit invocation just to ship a package.
+- [ ] P2: evaluate other distributions and desktop environments (including KDE/Wayland) against the selection/shortcut/resident-window contract; advertise support only after end-to-end acceptance.
+
+Exit condition: distribution and supported-language/platform coverage expand only where the actual user workflow remains reliable and maintenance cost is justified.
+
+Suggested rollout (relative, not fixed deadlines): week 1 release and onboarding; week 2 invite early users; week 3 resolve feedback-driven blockers; week 4 begin broader outreach if release readiness is proven. The month-long retention check follows the first cohort. Do not delay an otherwise ready release for optional packaging, localization or media coverage.
+
 ## Later / optional
 
 - native Wayland selection backend
@@ -203,8 +265,8 @@ Exit condition: common invocations feel immediate, without unnecessary architect
 - browser integration
 - import/export
 - Anki interoperability
-- additional desktop environments
-- other source/target languages
+- additional desktop environments (see R3 for validation)
+- other source/target languages (see R3 for target-language expansion)
 - sync
 
 These should not delay the core English-reading workflow.
