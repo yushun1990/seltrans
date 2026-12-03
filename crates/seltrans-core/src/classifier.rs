@@ -26,12 +26,7 @@ pub fn classify_selection(selection: &str) -> Result<SelectionMode, Classificati
 
     // Only ordinary surrounding punctuation can be stripped; a technical
     // token such as C++ must not silently become a single English word.
-    let candidate = text.trim_matches(|c: char| {
-        matches!(
-            c,
-            '"' | '“' | '”' | '(' | ')' | '[' | ']' | '{' | '}' | '.' | ',' | '!' | '?' | ';' | ':'
-        )
-    });
+    let candidate = trim_selection_punctuation(text);
     let letters: Vec<char> = candidate.chars().collect();
     let is_word = !letters.is_empty()
         && letters.iter().enumerate().all(|(i, c)| {
@@ -48,6 +43,12 @@ pub fn classify_selection(selection: &str) -> Result<SelectionMode, Classificati
     } else {
         SelectionMode::Passage
     })
+}
+
+pub fn trim_selection_punctuation(text: &str) -> &str {
+    text.trim().trim_matches([
+        '"', '“', '”', '(', ')', '[', ']', '{', '}', '.', ',', '!', '?', ';', ':',
+    ])
 }
 
 #[cfg(test)]

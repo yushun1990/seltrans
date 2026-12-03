@@ -36,7 +36,7 @@ seltrans MUST NOT automatically translate on clipboard or selection changes.
 
 The desktop environment owns global shortcut registration. v0.1 does not implement its own global-hotkey daemon.
 
-**Warm invocation contract:** launch the app once, then every subsequent `Alt+Q` sends the new selection to the running instance and updates the existing window. A lightweight trigger process is acceptable; repeated GTK cold starts, window duplication or delayed selection capture after focus change are not. If automatic first activation cannot be made reliable and fast, require the user to start the resident app manually.
+**Warm invocation contract.** The app starts hidden once per graphical session, at login when the user enables autostart or on manual launch. Each `Alt+Q` captures the current selection before focus changes and updates the existing window through the lightweight trigger.
 
 ## 4. Selection modes
 

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Seltrans
+GenericName=English Reading Assistant
+Comment=Context-aware English reading, translation, and personal vocabulary assistant
+Exec=/usr/bin/seltrans
+Icon=accessories-dictionary
+Terminal=false
+Categories=Education;Languages;GTK;
+Keywords=English;Translate;Dictionary;Vocabulary;Reading;
+StartupNotify=false
+StartupWMClass=io.github.yushun1990.seltrans

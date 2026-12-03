@@ -19,7 +19,7 @@ desktop shortcut
 
 **Accepted ADR:** [0001 — Resident shortcut model](adr/0001-resident-shortcut-model.md).
 
-The user launches `seltrans` once. The running application owns GTK, its one reusable result window, current request state, configuration, provider clients, and learning storage. A lightweight per-invocation trigger — the separate `seltrans-trigger` executable — reads the active selection **before any focus change** and sends that exact text to the resident instance over local IPC.
+GNOME launches `seltrans` at graphical login when the per-user XDG autostart entry is installed. Users can also launch it manually. The running application owns GTK, its one reusable result window, current request state, configuration, provider clients, and learning storage. A lightweight per-invocation trigger — the separate `seltrans-trigger` executable — reads the active selection **before any focus change** and sends that exact text to the resident instance over local IPC.
 
 ```text
 GNOME Alt+Q
@@ -43,7 +43,7 @@ lightweight trigger -- read current selection BEFORE changing focus
 
 The trigger is the separate `seltrans-trigger` binary built from the GUI-free `seltrans-core` crate (selection, classification, domain vocabulary, IPC transport). The resident `seltrans` binary is the only target that depends on GTK/libadwaita, so "the trigger never touches GTK" holds by construction rather than by convention, and CI asserts the trigger binary links no GUI libraries. A per-user Unix-domain socket under `XDG_RUNTIME_DIR`, guarded by an advisory `flock`, provides the simplest robust single-instance mechanism; no general background service framework is necessary.
 
-For the first release, prefer **manual-resident** mode: if no resident instance exists, show a clear not-running notification or nonzero exit and do not silently cold-start a new GUI per shortcut. Optional one-time auto-start may be introduced if it reliably starts only one resident instance. Closing the result view should hide/reuse it; quitting the application is an explicit separate action. Multiple successive requests must not create additional windows. This is a product requirement, not a late optimization.
+The resident starts hidden in both modes. The trigger exits with a diagnostic if the resident is unavailable. Closing the window hides it for reuse. Explicit Quit ends the process for the current session.
 
 ## 3. Core boundaries
 
@@ -137,7 +137,14 @@ Potential backends:
 - Piper;
 - remote TTS.
 
-Speech failure is non-fatal to translation.
+The current word and vocabulary views look up the selected spelling in a bundled
+US IPA wordlist from ipa-dict (CMUdict-derived). On an explicit click, the speech
+adapter plays real-human US dictionary audio fetched on demand and cached locally
+under `$XDG_CACHE_HOME/seltrans/audio/` (via PipeWire `pw-play` / `ffplay` /
+`mpg123` / `gst-play-1.0`), degrading automatically when offline to local Piper
+neural TTS (if installed) and finally `espeak-ng`. A new selection, click, or
+window hide supersedes any active fetch or playback. Missing audio tools or a
+dictionary miss leave translation and meanings usable.
 
 ### 3.7 LearningRepository
 
@@ -150,7 +157,9 @@ Responsibilities:
 
 Initial backend:
 
-- SQLite.
+- SQLite (`SqliteLearningRepository` in `seltrans-core::notebook`, using bundled `rusqlite` with `PRAGMA user_version = 1`, `foreign_keys = ON`, and `journal_mode = WAL`).
+- Deduplicates by normalized `(kind, canonical_key)` while preserving multiple `learning_item_contexts` per saved item.
+- Storage errors degrade gracefully in the resident window without interrupting selection or translation.
 
 ## 4. Domain model
 
@@ -256,6 +265,11 @@ Conceptual payload:
   ]
 }
 ```
+
+Single-word queries have a dedicated prompt and a version 1 response containing
+`senses` rows with a part of speech and a Chinese meaning. Both modes reuse the
+same provider client, timeouts, and invocation sequence fence. Passage schema,
+configuration and the trigger IPC format are unchanged.
 
 The application validates size, required fields, and enum values.
 

@@ -112,6 +112,44 @@ fn set_test_key() {
 }
 
 #[test]
+fn defines_an_isolated_word_with_its_own_prompt_and_valid_senses() {
+    set_test_key();
+    let content = r#"{"schema_version":1,"senses":[{"part_of_speech":"动词","meaning":"排出；释放"},{"meaning":"缺少词性"},{"part_of_speech":"名词","meaning":"排放；出院"}]}"#;
+    let server = mock_server(Some(http_response("200 OK", &completion_body(content))));
+    let senses = provider(&server.base_url, 5)
+        .define_word("discharge")
+        .unwrap();
+    assert_eq!(senses.len(), 2);
+    assert_eq!(senses[0].meaning, "排出；释放");
+    assert_eq!(senses[1].part_of_speech, "名词");
+    let request = server.request.recv_timeout(Duration::from_secs(5)).unwrap();
+    let (_, body) = request.split_once("\r\n\r\n").unwrap();
+    let body: serde_json::Value = serde_json::from_str(body).unwrap();
+    assert_eq!(body["messages"][1]["content"], "discharge");
+    assert!(
+        body["messages"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("part of speech")
+    );
+}
+
+#[test]
+fn a_word_response_requires_a_supported_version_and_at_least_one_meaning() {
+    set_test_key();
+    for content in [
+        r#"{"schema_version":2,"senses":[]}"#,
+        r#"{"schema_version":1,"senses":[{"part_of_speech":"名词","meaning":" "}]}"#,
+    ] {
+        let server = mock_server(Some(http_response("200 OK", &completion_body(content))));
+        assert!(matches!(
+            provider(&server.base_url, 5).define_word("discharge"),
+            Err(ProviderError::MalformedResponse(_))
+        ));
+    }
+}
+
+#[test]
 fn analyzes_passage_and_sends_expected_request() {
     set_test_key();
     let server = mock_server(Some(http_response(

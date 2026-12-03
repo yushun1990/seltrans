@@ -128,10 +128,15 @@ impl std::fmt::Display for ProviderError {
 
 impl std::error::Error for ProviderError {}
 
-/// Analyzes an explicitly selected passage: translation plus selective
-/// vocabulary plus exhaustive expressions. Implementations must be safe to
-/// call from a non-GUI worker thread; they are expected to block for the
-/// duration of one network round trip bounded by their configured timeout.
+/// Analyzes an explicitly selected passage or defines an isolated word.
+/// Calls run on a worker thread and obey the configured request timeout.
 pub trait TranslationProvider: Send + Sync {
     fn analyze_passage(&self, passage: &str) -> Result<PassageAnalysis, ProviderError>;
+    fn define_word(&self, word: &str) -> Result<Vec<WordSense>, ProviderError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WordSense {
+    pub part_of_speech: String,
+    pub meaning: String,
 }
