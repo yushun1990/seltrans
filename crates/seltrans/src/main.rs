@@ -4,8 +4,12 @@ use std::sync::Arc;
 use seltrans_core::analysis::TranslationProvider;
 use seltrans_core::config;
 use seltrans_core::ipc::{self, Invocation};
+use seltrans_core::notebook::{LearningRepository, SqliteLearningRepository};
 use seltrans_core::openai::OpenAiCompatibleProvider;
 
+mod highlight;
+mod notebook_ui;
+mod speech;
 mod ui;
 
 fn main() -> ExitCode {
@@ -66,10 +70,18 @@ fn run_resident() -> Result<(), String> {
             Err(error.to_string())
         }
     };
+    let repository: Result<Arc<dyn LearningRepository>, String> =
+        match SqliteLearningRepository::open_default() {
+            Ok(repo) => Ok(Arc::new(repo)),
+            Err(error) => {
+                eprintln!("seltrans: notebook storage unavailable: {error}");
+                Err(error.to_string())
+            }
+        };
     println!(
         "seltrans is resident. Set GNOME Alt+Q to seltrans-trigger; Ctrl+C stops this process."
     );
-    ui::run(receiver, provider);
+    ui::run(receiver, provider, repository);
     // Do not remove the socket until the GTK resident instance has stopped.
     drop(socket_guard);
     Ok(())

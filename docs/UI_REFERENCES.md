@@ -16,12 +16,14 @@ This is a **directional UX reference**, not a final GTK layout or exact screen s
 ## Important interaction details not visible in the wireframe
 
 - User selects text in Papers, Firefox, terminal, or editor, then presses **Alt+Q**.
-- On first use, seltrans must already be running in **manual-resident** mode.
+- The hidden resident starts at graphical login if the XDG autostart entry is installed, or on manual launch.
 - After that, repeated shortcuts send selected text to the resident app over IPC.
 - **The same existing result window** is refreshed; do not cold-start GTK or create one window per invocation.
 - Selection capture precedes moving focus to the result window.
 - Paragraph mode keeps vocabulary selective, while showing meaningful idioms, slang, phrasal verbs, collocations and unusual sentence patterns.
-- Only explicit user saves create learning items; no passive clipboard logging.
-- Notebook/review are planned major surfaces, not all required in M1.
+- Passages open on a two-region reading page without top tabs: original text first (with color-coded bold inline highlights for discovered vocabulary and expressions) and Chinese translation directly below, followed by an independent scrollable notes area for 重点词汇 and 表达与用法. Scrolling down through the notes smoothly collapses the top original/translation cards into a single-line summary bar (clickable to expand, or auto-expanded when scrolling up at the top of the notes list), giving maximum reading space to the word and expression lists. Each text card offers a copy action, `Ctrl+C` copies the highlighted text or the primary result, `Ctrl+R` retries, `Esc` returns from Notebook to Reading or hides the window, and the main menu includes an explicit Quit.
+- Single-word queries display common Chinese meanings grouped by part of speech alongside an explicit `收藏` action (`Ctrl+S`). Word view, passage vocabulary, and literal expressions offer US pronunciation playback (real-human dictionary recordings cached locally under `$XDG_CACHE_HOME/seltrans/audio`, automatically falling back offline to local Piper neural TTS when installed or `espeak-ng`), with offline US dictionary IPA where available.
+- Only explicit user saves (`☆` / `★`) create learning items in local SQLite (`$XDG_DATA_HOME/seltrans/vocabulary.db`), retaining reading context and deduplicating across passages; no passive clipboard logging.
+- The **单词本** surface is integrated into the same resident window via the header-bar button or `Ctrl+B`, offering live search (`Ctrl+F`), kind filter chips, pronunciation playback, expandable highlighted context quotes, and delete with Undo. Review (spaced repetition) remains a planned surface.
 
 See [ADR 0001](adr/0001-resident-shortcut-model.md) and [Product Requirements](PRODUCT.md).

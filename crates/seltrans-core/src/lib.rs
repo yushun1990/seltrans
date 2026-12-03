@@ -7,5 +7,8 @@ pub mod classifier;
 pub mod config;
 pub mod domain;
 pub mod ipc;
+pub mod notebook;
 pub mod openai;
+pub mod pronunciation;
 pub mod selection;
+pub mod speech;

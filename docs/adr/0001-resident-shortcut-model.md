@@ -13,7 +13,7 @@ On GNOME/Wayland, selection must be captured while the original application stil
 
 Adopt a **resident single-instance application + lightweight trigger** model starting in M1.
 
-1. The user starts `seltrans` once. For the initial version, manual startup is acceptable and preferred to unreliable automatic startup.
+1. Start `seltrans` once per graphical session, either through the installed XDG autostart entry or manually.
 2. GNOME registers `Alt+Q` as its global shortcut. The app does not need to own a system-wide hotkey.
 3. The lightweight trigger obtains the **current** primary selection **before** presenting or focusing the seltrans window. The trigger must never send a stale copied selection without making that state visible.
 4. The trigger passes the selection and an invocation ID to the already running instance via local IPC.
@@ -25,11 +25,11 @@ The trigger is the separate `seltrans-trigger` executable from the GUI-free `sel
 
 ## Startup and unavailable-app behavior
 
-Initial default: **manual-resident**.
+Installing the per-user XDG autostart entry enables **login-resident** startup. A checkout without the entry supports manual startup.
 
 - If the app is not running, the trigger returns a clear not-running error or lightweight desktop notification.
 - Do **not** start a new full GTK process for every `Alt+Q`.
-- Optional **auto-start-resident** may be added later, but it must launch at most one persistent instance, then reuse it. It must not turn the trigger into a per-request app launcher.
+- GNOME runs the resident executable (or the user's provider-environment wrapper) at login with the result window hidden. Both startup paths take the same instance lock. Removing the entry restores manual-only startup. The IPC protocol and provider configuration are unchanged.
 
 ## Interaction and failure constraints
 

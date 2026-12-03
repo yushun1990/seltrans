@@ -106,6 +106,8 @@ as a finished GNOME app rather than a debug view.
 - [x] boxed-list vocabulary/expression rows with kind pills
 - [x] error banner with one-click retry; empty-selection notice
 - [x] window subtitle reflecting passage/word mode
+- [x] per-user graphical login startup with the resident window hidden
+- [x] single-page passage reading flow with inline keyword/expression highlights and copy actions
 
 Exit condition: analysis, fencing and resident behavior unchanged; only
 presentation and error surfacing changed.
@@ -122,13 +124,12 @@ Tasks:
 
 - lemma normalization
 - DictionaryProvider boundary
-- reliable IPA source
-- US/UK variants where available
-- part of speech
-- common definitions
+- [x] offline US IPA from ipa-dict
+- UK variants where available
+- [x] common Chinese meanings grouped by part of speech
 - contextual meaning from analysis provider
 - examples
-- pronunciation playback
+- [x] on-demand US pronunciation playback (cached dictionary audio with local Piper / eSpeak NG offline fallback)
 
 Exit condition: single-word lookup is fast and materially better than generic translation.
 
@@ -142,14 +143,14 @@ result -> save useful item -> find it later with original context
 
 Tasks:
 
-- SQLite repository
-- XDG data path
-- LearningItem model
-- item kinds beyond words
-- save action
-- duplicate handling
-- context history
-- notebook browse/search UI
+- [x] SQLite repository (`$XDG_DATA_HOME/seltrans/vocabulary.db`)
+- [x] XDG data path
+- [x] LearningItem model (`SavedLearningItem`, `SavedContext`, `SaveDraft`)
+- [x] item kinds beyond words (words, phrasal verbs, idioms, collocations, expressions, sentence patterns)
+- [x] save action (`☆` / `★` in word mode, passage vocabulary, and passage expressions; `Ctrl+S` in word mode)
+- [x] duplicate handling (dedup by `(kind, canonical_key)` with safe context unsave)
+- [x] context history (multiple reading passages preserved per item with highlighted quotes)
+- [x] notebook browse/search UI (in-window `单词本` view with `Ctrl+B`, search `Ctrl+F`, kind filter chips, pronunciation, and delete with Undo)
 
 Exit condition: saved knowledge is durable and retains why it mattered.
 

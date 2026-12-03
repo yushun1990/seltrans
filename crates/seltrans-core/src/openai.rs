@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::analysis::{
     ExpressionKind, ExpressionNote, PassageAnalysis, ProviderError, TranslationProvider,
-    VocabularyNote,
+    VocabularyNote, WordSense,
 };
 use crate::config::OpenAiCompatibleConfig;
 
@@ -51,6 +51,12 @@ pub struct OpenAiCompatibleProvider {
     config: OpenAiCompatibleConfig,
 }
 
+const WORD_PROMPT: &str = r#"Explain the selected English word to a reader of Simplified Chinese.
+Give its common meanings grouped by part of speech, most frequent first (up to six groups).
+Use compact Chinese labels such as 名词 or 动词 and concise Chinese definitions. Account for
+inflection. No surrounding sentence is supplied. Do not assume a particular context or provide
+phonetics. Reply only with JSON: {"schema_version":1,"senses":[{"part_of_speech":"…","meaning":"…"}]}."#;
+
 impl OpenAiCompatibleProvider {
     pub fn new(config: OpenAiCompatibleConfig) -> Self {
         Self {
@@ -67,17 +73,14 @@ impl OpenAiCompatibleProvider {
                 env_var: self.config.api_key_env.clone(),
             })
     }
-}
-
-impl TranslationProvider for OpenAiCompatibleProvider {
-    fn analyze_passage(&self, passage: &str) -> Result<PassageAnalysis, ProviderError> {
+    fn completion(&self, prompt: &str, selection: &str) -> Result<String, ProviderError> {
         let api_key = self.api_key()?;
         let url = format!("{}/chat/completions", self.config.base_url);
         let body = ureq::json!({
             "model": self.config.model,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": passage},
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": selection},
             ],
         });
         let request = self
@@ -113,6 +116,17 @@ impl TranslationProvider for OpenAiCompatibleProvider {
                 Err(classify_transport(transport, self.config.timeout_secs))
             }
         }
+    }
+}
+
+impl TranslationProvider for OpenAiCompatibleProvider {
+    fn analyze_passage(&self, passage: &str) -> Result<PassageAnalysis, ProviderError> {
+        parse_analysis(&self.completion(SYSTEM_PROMPT, passage)?)
+    }
+
+    fn define_word(&self, word: &str) -> Result<Vec<WordSense>, ProviderError> {
+        let content = self.completion(WORD_PROMPT, word)?;
+        parse_word_senses(&content)
     }
 }
 
@@ -176,7 +190,7 @@ fn error_message<R: Read>(reader: R) -> String {
     truncate(body.trim(), 200)
 }
 
-fn parse_chat_completion(body: &str) -> Result<PassageAnalysis, ProviderError> {
+fn parse_chat_completion(body: &str) -> Result<String, ProviderError> {
     let value: serde_json::Value = serde_json::from_str(body)
         .map_err(|error| ProviderError::MalformedResponse(format!("body is not JSON: {error}")))?;
     let content = value
@@ -190,7 +204,41 @@ fn parse_chat_completion(body: &str) -> Result<PassageAnalysis, ProviderError> {
                 "no choices[0].message.content string in response".to_owned(),
             )
         })?;
-    parse_analysis(content)
+    Ok(content.to_owned())
+}
+
+fn parse_word_senses(content: &str) -> Result<Vec<WordSense>, ProviderError> {
+    #[derive(serde::Deserialize)]
+    struct Payload {
+        schema_version: u32,
+        senses: Vec<serde_json::Value>,
+    }
+    let payload: Payload = serde_json::from_str(extract_json_object(content)).map_err(|error| {
+        ProviderError::MalformedResponse(format!("invalid word definition: {error}"))
+    })?;
+    if payload.schema_version != ANALYSIS_SCHEMA_VERSION {
+        return Err(ProviderError::MalformedResponse(format!(
+            "unsupported word schema_version {}",
+            payload.schema_version
+        )));
+    }
+    let senses: Vec<_> = payload
+        .senses
+        .iter()
+        .filter_map(|row| {
+            Some(WordSense {
+                part_of_speech: bounded(row.get("part_of_speech")?.as_str()?)?,
+                meaning: bounded(row.get("meaning")?.as_str()?)?,
+            })
+        })
+        .take(6)
+        .collect();
+    if senses.is_empty() {
+        return Err(ProviderError::MalformedResponse(
+            "no usable word meanings".to_owned(),
+        ));
+    }
+    Ok(senses)
 }
 
 #[derive(serde::Deserialize)]
@@ -438,10 +486,7 @@ mod tests {
             "{{\"choices\":[{{\"message\":{{\"content\":{}}}}}]}}",
             serde_json::to_string(FULL_PAYLOAD).unwrap()
         );
-        assert_eq!(
-            parse_chat_completion(&body).unwrap().translation,
-            "与其说是性能问题，不如说是正确性问题。"
-        );
+        assert_eq!(parse_chat_completion(&body).unwrap(), FULL_PAYLOAD);
 
         assert!(parse_chat_completion("{\"choices\":[]}").is_err());
         assert!(parse_chat_completion("not json").is_err());
