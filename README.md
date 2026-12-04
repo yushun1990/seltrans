@@ -1,104 +1,70 @@
-# seltrans
+# Seltrans
 
-> A context-aware English reading and learning assistant for Linux (Fedora / GNOME / Wayland) that translates selected text, highlights noteworthy words and expressions inline, plays clear dictionary pronunciation, and turns reading discoveries into a local personal notebook.
+**让每一次英文阅读，都成为一次英语学习。**
 
-seltrans is **not just a translator**. Translation is the entry point; the core loop is:
+简体中文 | [English](README.en.md)
 
-```text
-Reading -> Understand -> Discover -> Capture -> Remember
-```
+Seltrans 是一款面向 Linux 桌面的 AI 英文阅读与学习助手，专为需要经常阅读英文技术文档、GitHub 讨论、书籍、论文和文章的中文用户设计。
 
-Select any English word, sentence, or paragraph in your browser, PDF reader, editor, or terminal, press a single desktop shortcut (`Alt+Q`), understand it in context, and save what is worth remembering — without clipboard monitoring or cold-starting a GUI window on every lookup.
+在正在使用的应用中选中单词、句子或段落，按下 `Alt+Q`，即可理解原文、发现值得学习的词汇和表达，并将它们连同真实阅读语境一起收藏。不必离开正在阅读的内容，也不必专门安排一次英语学习。
 
----
+**阅读 → 理解 → 发现 → 收藏 → 记忆**
 
-## Screenshots
+> 当前目标平台：Fedora / GNOME / Wayland · 英文 → 简体中文 · 需自行配置 OpenAI 兼容 API。
 
-### Passage Mode — Inline Highlights, Translation & Reading Notes
+![段落模式：原文高亮、翻译与阅读分析](docs/assets/screenshots/passage-mode.png)
 
-Original text stays anchored on top with automatic color-coded bold highlights (**blue** for selective vocabulary, **amber** for expressions and phrases), followed by a natural Simplified Chinese translation, selective vocabulary notes, and exhaustive expression notes.
+[快速开始](#快速开始) · [功能介绍](#功能介绍) · [隐私与数据](#隐私与数据) · [开发计划](#开发计划) · [反馈与参与](#反馈与参与)
 
-![Passage Mode](docs/assets/screenshots/passage-mode.png)
+## 为什么开发 Seltrans？
 
-### Focus View — Auto-Collapsing Passage Header on Scroll
+很多程序员并非完全读不懂英文，只是在阅读技术文档时，总会遇到几个不熟悉的单词、特殊的技术用法，或者明明每个单词都认识，却不理解整句话的表达。
 
-Scrolling down through the vocabulary and expression lists smoothly collapses the original text and translation into a single-line sticky bar, freeing the full window height to review language notes. Click the bar (or scroll up at the top of the list) to expand it back.
+传统翻译工具解决的是这一次的理解问题。但下一次遇到相同的单词或表达，可能仍然需要重新翻译。
 
-![Passage Mode Collapsed](docs/assets/screenshots/passage-collapsed.png)
+Seltrans 希望在解决当下阅读障碍的同时，让每一次查阅都能成为长期英语能力积累的一部分。**翻译是入口，阅读能力的提升才是目标。**
 
-### Word Mode — Offline US IPA, Real-Human Pronunciation & POS Meanings
+- **在原来的地方阅读。** 对支持 Wayland primary selection 的浏览器、PDF 阅读器、编辑器、终端等应用，使用同一个桌面快捷键。
+- **结合语境理解英语。** 不止告诉你词汇的常见释义，还解释它在当前段落中的具体含义和用法。
+- **从真实阅读中积累。** 挑选自己真正需要的词汇、短语和句型，并保存当初遇见它们的语境。
 
-Single-word selections automatically open a clean lexical view with offline US IPA (`ipa-dict` / CMUdict), real-human US dictionary audio playback (cached locally, with offline Piper / `espeak-ng` fallback), common Simplified Chinese meanings grouped by part of speech, and one-key save (`Ctrl+S`).
+## 快速开始
 
-![Word Mode](docs/assets/screenshots/word-mode.png)
+当前版本支持从源码构建，也提供本地构建 Fedora RPM 的脚本。预编译发行包与 COPR 分发仍在计划中，以下步骤不依赖尚未发布的软件包。
 
-### Personal Learning Notebook (`单词本`)
+### 1. 构建与安装
 
-Save not only single words, but also **phrasal verbs, idioms, collocations, expressions, and sentence patterns** to a local SQLite database (`~/.local/share/seltrans/vocabulary.db`). Repeated saves across different passages deduplicate automatically while preserving every original reading context with inline highlights, live search (`Ctrl+F`), category filters, pronunciation playback, and instant Undo on delete.
-
-![Personal Learning Notebook](docs/assets/screenshots/notebook.png)
-
----
-
-## Product Principles
-
-- **Explicit invocation only.** seltrans never monitors or translates on clipboard/selection changes.
-- **One shortcut everywhere.** GNOME owns the global shortcut (`Alt+Q`); `seltrans-trigger` captures the Wayland primary selection *before* focus shifts to the popup.
-- **Resident single-instance window.** Repeated `Alt+Q` sends text over a private Unix socket to the already-running GTK4/libadwaita process and reuses one result window — no repeated GTK cold starts.
-- **Automatic Word vs. Passage mode.** Single words open the lexical card; multi-word passages open contextual translation and reading analysis.
-- **Vocabulary is selective; expressions are exhaustive.** Common words are not mechanically dumped, while phrasal verbs, idioms, slang, collocations, non-literal meanings, and sentence patterns are surfaced thoroughly.
-- **Dictionary facts and LLM reasoning stay separate.** Offline US IPA comes from `ipa-dict` (CMUdict-derived); LLMs never invent authoritative phonetics.
-- **Local-first learning data.** Your notebook lives in local SQLite under `$XDG_DATA_HOME/seltrans/vocabulary.db`, with no cloud account required.
-
----
-
-## Keyboard Shortcuts
-
-| Shortcut | Action |
-| --- | --- |
-| `Alt+Q` *(GNOME global)* | Capture current primary selection and analyze in the resident window |
-| `Ctrl+C` | Copy highlighted text, or copy the translation / word definitions when nothing is selected |
-| `Ctrl+S` | Save / remove current word in Word mode |
-| `Ctrl+B` | Open or close the personal notebook (`单词本`) |
-| `Ctrl+F` | Focus the search bar inside the personal notebook |
-| `Ctrl+R` | Retry the current translation / lookup request |
-| `Esc` | Return from Notebook to the previous reading page, or hide the window |
-| `Ctrl+Q` | Quit the resident `seltrans` process |
-
----
-
-## Installation (Fedora / GNOME / Wayland)
-
-### Prerequisites
+在 Fedora 中安装构建依赖，并克隆仓库：
 
 ```bash
-sudo dnf install rust cargo gcc gtk4-devel libadwaita-devel wl-clipboard pipewire-utils espeak-ng pkgconf-pkg-config rpm-build desktop-file-utils
-```
+sudo dnf install git rust cargo gcc gtk4-devel libadwaita-devel wl-clipboard pipewire-utils espeak-ng pkgconf-pkg-config rpm-build desktop-file-utils python3
 
-### Option 1: Build and install Fedora RPM (Recommended)
-
-```bash
+git clone https://github.com/yushun1990/seltrans.git
+cd seltrans
 ./scripts/build-rpm.sh
 sudo dnf install ./target/rpm/RPMS/$(uname -m)/seltrans-*.rpm
 ```
 
-This installs `/usr/bin/seltrans`, `/usr/bin/seltrans-trigger`, the GNOME desktop launcher entry, `/usr/share/seltrans/install-autostart.py`, docs, and `ipa-dict` licenses.
-
-### Option 2: Build from source
+也可以仅从源码构建，不安装 RPM：
 
 ```bash
 cargo build --release --locked
 ```
 
-This builds `target/release/seltrans` (the resident GTK4/libadwaita app) and `target/release/seltrans-trigger` (the GUI-free Wayland trigger).
+构建后会生成 `target/release/seltrans` 和 `target/release/seltrans-trigger` 两个程序。
 
----
+### 2. 配置 AI 服务
 
-## Configuration & Setup
+Seltrans 通过兼容 OpenAI Chat Completions API 的服务进行翻译和语言分析。用户需要自行提供服务地址、模型和凭据，服务商可能产生 API 使用费用。
 
-### 1. Configure your OpenAI-compatible provider (e.g. DeepSeek)
+在仓库根目录执行（已有配置时不会覆盖）：
 
-Copy [docs/config.example.toml](docs/config.example.toml) to `~/.config/seltrans/config.toml`:
+```bash
+mkdir -p ~/.config/seltrans
+cp -n docs/config.example.toml ~/.config/seltrans/config.toml
+```
+
+编辑 `~/.config/seltrans/config.toml`。以下以 DeepSeek 兼容配置为例：
 
 ```toml
 provider = "openai-compatible"
@@ -110,77 +76,138 @@ api_key_env = "DEEPSEEK_API_KEY"
 timeout_secs = 60
 ```
 
-Export your API key in the environment that starts `seltrans` (never store plaintext keys inside `config.toml` or SQLite).
+请使用自己的账号实际可用的服务地址和模型。API Key 通过常驻进程的环境变量提供，不应直接写入配置文件。在当前 Bash 终端中可以这样启动：
 
-### 2. Bind `Alt+Q` in GNOME
+```bash
+read -rs -p 'API key: ' DEEPSEEK_API_KEY; echo
+export DEEPSEEK_API_KEY
+seltrans
+```
 
-Open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts** and add:
+如果仅从源码构建，则将最后一行替换为 `./target/release/seltrans`。程序启动时窗口隐藏，阅读期间请保持常驻进程运行。
 
-- **Name**: `seltrans`
-- **Command**: `/usr/bin/seltrans-trigger` *(or `/absolute/path/to/seltrans/target/release/seltrans-trigger` if built from source)*
-- **Shortcut**: `Alt+Q`
+### 3. 配置 GNOME 全局快捷键
 
-### 3. Start automatically at GNOME login
+打开 GNOME **设置 → 键盘 → 查看与自定义快捷键 → 自定义快捷键**，添加以下配置：
+
+| 配置项 | 内容 |
+| --- | --- |
+| 名称 | Seltrans |
+| 命令 | `/usr/bin/seltrans-trigger` |
+| 快捷键 | `Alt+Q` |
+
+从源码构建的用户请使用 `target/release/seltrans-trigger` 的绝对路径。如快捷键冲突，请先处理冲突。
+
+现在，在浏览器中选中一段英文，按下 `Alt+Q`，尝试收藏一个值得学习的词汇，再按 `Esc` 继续阅读。
+
+### 4. 可选：登录时自动启动
+
+在仓库根目录执行：
 
 ```bash
 python3 scripts/install-autostart.py
 ```
 
-At your next graphical login, Seltrans starts with its window hidden. If you use a wrapper script to export your API key before launching `seltrans`, pass `--launcher /absolute/path/to/launcher`. To disable login startup, run `python3 scripts/install-autostart.py --disable`. See [docs/M1.md](docs/M1.md) for current-session startup details.
+若通过 RPM 安装且没有源码目录，可用 `python3 /usr/share/seltrans/install-autostart.py`。如果通过自己的启动脚本提供 API Key，可传入 `--launcher /absolute/path/to/launcher`，确保图形会话登录时常驻进程能够获得凭据。使用 `--disable` 可取消自动启动。
 
----
+更多说明见 [桌面配置及排查指南](docs/M1.md) 和 [服务配置示例](docs/config.example.toml)。如果调用失败，请检查常驻进程是否已启动、选中文本的应用是否支持 primary selection，以及 API 凭据和模型是否有效。
 
-## Local Data & Privacy
+## 功能介绍
 
-| Path | Purpose |
+### 1. 段落翻译：先理解，再学习
+
+选中句子或段落后，Seltrans 会保留英文原文，给出自然的中文翻译，并在原文中用蓝色标记重点词汇、琥珀色标记表达与用法。继续向下阅读语言笔记时，原文和译文可以折叠为紧凑的顶部栏，腾出更多阅读空间。
+
+### 2. 重点词汇：只解释值得关注的词
+
+不是把段落里的每一个单词机械地列出来，而是挑选相对较难、少见、具有技术含义或语境特殊的词汇。
+
+例如，`checkpoints` 在发现协议中指需要进行授权验证的节点，`scalable` 强调能够适应规模增长的能力。词汇卡片提供语境释义、可用的原形与美式音标，并支持朗读和收藏。
+
+![折叠原文和译文后的阅读笔记](docs/assets/screenshots/passage-collapsed.png)
+
+### 3. 表达与用法：认识单词，不等于读懂句子
+
+真正影响阅读理解的，往往不只是生词，还有短语动词、习语、固定搭配、句型，以及技术语境下的特殊用法。
+
+例如 `meet these challenges` 表示“应对这些挑战”，而不是字面上的“遇见挑战”；`with authorization checkpoints` 则应结合发现流程中的授权验证来理解。
+
+Seltrans 的分析原则是：**词汇精选，表达尽量完整。** 尽量发现值得学习的语言现象，同时避免机械堆砌和牵强解释。
+
+### 4. 单词查询：轻量的词典式体验
+
+只选中一个单词时，Seltrans 会自动进入单词模式，无需手动切换。提供按词性组织的常见中文释义、可用的美式音标、发音和一键收藏。
+
+美式 IPA 来自本地 ipa-dict / CMUdict 衍生词典数据，而非由大模型编造；朗读优先使用可用的美式词典录音并进行本地缓存，必要时回退到本地 Piper（已安装时）或 eSpeak NG。
+
+![单词模式：音标、朗读及常见释义](docs/assets/screenshots/word-mode.png)
+
+### 5. 个人单词本：积累来自真实阅读的知识
+
+这里收藏的不只是单词，还包括短语动词、习语、搭配、表达和句型。重复收藏同一词条会去重，并保留不同的阅读语境。单词本支持搜索、分类筛选、朗读、删除与撤销，还可展开阅读语境。
+
+所有学习条目都保存在本地 SQLite 数据库中，无需注册 Seltrans 账号。当你重新查看某条记录时，可以回到当初的阅读语境，知道自己为什么收藏它。
+
+![个人单词本：词条释义、搜索与阅读语境](docs/assets/screenshots/notebook.png)
+
+## 键盘快捷键
+
+| 快捷键 | 功能 |
 | --- | --- |
-| `$XDG_CONFIG_HOME/seltrans/config.toml` (`~/.config/seltrans/config.toml`) | Provider endpoint, model, timeout, and API-key env var name |
-| `$XDG_DATA_HOME/seltrans/vocabulary.db` (`~/.local/share/seltrans/vocabulary.db`) | Local SQLite personal learning notebook (items + reading contexts) |
-| `$XDG_CACHE_HOME/seltrans/audio/` (`~/.cache/seltrans/audio/`) | Cached US dictionary MP3 pronunciation recordings |
-| `$XDG_RUNTIME_DIR/seltrans/` | Private single-instance Unix socket and advisory lock |
+| `Alt+Q` | 分析当前选中文本（GNOME 全局快捷键） |
+| `Ctrl+C` | 复制选中文本，或在未选中文本时复制译文 / 释义 |
+| `Ctrl+S` | 在单词模式收藏 / 取消收藏当前单词 |
+| `Ctrl+B` | 打开 / 关闭单词本 |
+| `Ctrl+F` | 搜索单词本 |
+| `Ctrl+R` | 重试当前请求 |
+| `Esc` | 返回阅读页面或隐藏窗口 |
+| `Ctrl+Q` | 退出常驻程序 |
 
-Only explicitly selected text is sent to your configured LLM endpoint, and pronunciation audio is fetched only when you explicitly click a play button (with automatic offline fallback to local Piper TTS if installed, or `espeak-ng`).
+## 隐私与数据
 
----
+Seltrans 不监控剪贴板，不会因为选中文本发生变化而自动翻译。只有主动触发快捷键才会读取选区；选中的文本会发送给你配置的 AI 服务，远程服务可能按照其自身政策处理或保留这些文本。点击朗读时可能按需获取词典音频。请勿将机密文本发送给不可信的服务。
 
-## Current Architecture & Status
+| 默认路径 | 用途 |
+| --- | --- |
+| `~/.config/seltrans/config.toml` | 服务配置，仅记录 API Key 环境变量名称，不记录密钥本身 |
+| `~/.local/share/seltrans/vocabulary.db` | 本地学习条目与阅读语境 |
+| `~/.cache/seltrans/audio/` | 发音录音缓存 |
+| `$XDG_RUNTIME_DIR/seltrans/` | 私有 IPC socket 和锁 |
+
+配置、数据和缓存路径遵循对应的 XDG 环境变量。本地单词本不意味着 AI 翻译完全离线；语言分析仍需要能够访问已配置的服务。
+
+## 为 Linux 桌面而设计
+
+Seltrans 使用 Rust、GTK4 和 libadwaita 开发。轻量触发程序在窗口获得焦点之前捕获 Wayland primary selection，通过本地 Unix socket 将选中文本发送给常驻程序。后续查阅复用同一个结果窗口，避免每次查阅都重新初始化 GUI。
 
 ```text
-Start `seltrans` once per session (at login or manually)
-Alt+Q -> lightweight GUI-free `seltrans-trigger` reads primary selection
-  -> local Unix socket IPC to the running `seltrans` instance
-  -> reuse and update the single GTK4/libadwaita result window
-  -> deterministic Word vs. Passage classifier
-  -> Passages: async structured analysis (translation + inline highlights
-     + selective vocabulary + exhaustive expressions + collapsible header)
-  -> Words: part-of-speech Chinese meanings + offline US IPA
-  -> Speech: cached dictionary US MP3 -> optional local Piper -> eSpeak NG
-  -> Notebook: explicit save/unsave to local SQLite with context history & search
+选中文本 → Alt+Q → seltrans-trigger → 本地 IPC → 常驻窗口
+                                                  ├─ 单词查询
+                                                  ├─ 段落分析
+                                                  └─ 本地单词本
 ```
 
-Milestones **M1** (resident IPC shell), **M2** (passage translation), **M3** (reading analysis & UI polish), **M4** (single-word lexical view & pronunciation), and **M5** (personal SQLite notebook) are implemented on the current branch; **M8** (FSRS spaced repetition review) is planned next.
+全局快捷键交由 GNOME 管理，不引入额外的全局快捷键守护进程。技术细节见 [架构设计](docs/ARCHITECTURE.md) 和 [常驻交互 ADR](docs/adr/0001-resident-shortcut-model.md)。
 
----
+## 开发计划
 
-## Repository Documents
+目前已经实现了从英文阅读、翻译分析到本地收藏的主要流程。项目仍处于早期开发阶段，Fedora 桌面验收与发行打包验证仍需完善。
 
-- [Product requirements](docs/PRODUCT.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Roadmap](docs/ROADMAP.md)
-- [UI wireframe reference](docs/UI_REFERENCES.md)
-- [M1 Fedora setup and acceptance](docs/M1.md)
-- [M2 passage translation setup and acceptance](docs/M2.md)
-- [M3 reading analysis setup and acceptance](docs/M3.md)
-- [Provider config example](docs/config.example.toml)
-- [ADR 0001: resident shortcut model](docs/adr/0001-resident-shortcut-model.md)
+后续重点：
 
-## Non-goals for v0.1
+- 改善 Fedora 安装与首次使用体验，包括预编译 RPM 及计划中的 COPR 分发。
+- 引入 FSRS 间隔重复算法，复习从真实阅读中收藏的单词和表达。
+- 建立个人词汇难度模型，使系统逐渐了解用户掌握了哪些词汇，减少不必要的解释，并识别真正值得关注的内容。
+- 持续完善发音体验、桌面兼容性与响应速度。
 
-- OCR / screenshot translation
-- browser extensions
-- automatic clipboard monitoring
-- full Anki replacement
-- cloud accounts / sync
-- custom global-shortcut daemon
-- dozens of translation providers
-- learning analytics dashboards
+个人难度模型与间隔复习尚未实现。暂不承诺其他桌面环境、更多语言对、OCR、浏览器插件或云同步支持。
+
+完整计划见 [Roadmap](docs/ROADMAP.md) 和 [产品需求](docs/PRODUCT.md)。
+
+## 反馈与参与
+
+如果你是一名经常阅读英文技术资料的 Linux 用户，欢迎把 Seltrans 用在真实的日常阅读中。告诉我们哪些功能帮到了你，哪些操作打断了阅读，哪些词汇或表达值得补充，哪些解释又显得多余。
+
+[提交问题或建议](https://github.com/yushun1990/seltrans/issues)。如需反馈故障，请尽量提供 Fedora 版本、桌面环境 / 会话类型、安装方式和复现步骤，并注意隐去 API Key、私人阅读内容等敏感信息。
+
+如果 Seltrans 对你的阅读和英语学习有所帮助，欢迎给项目一个 Star。
