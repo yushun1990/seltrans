@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           seltrans
-Version:        %{?seltrans_version}%{!?seltrans_version:0.1.0}
+Version:        %{?seltrans_version}%{!?seltrans_version:0.1.1}
 Release:        %{?seltrans_release}%{!?seltrans_release:1}%{?dist}
 Summary:        Context-aware English reading and learning assistant for Linux
 
@@ -66,6 +66,10 @@ install -pm 0644 licenses/ipa-dict-LICENSE-CMUdict %{buildroot}%{_licensedir}/%{
 %{_datadir}/seltrans/install-autostart.py
 
 %changelog
+* Fri Dec 04 2026 yushun <yushun1990@users.noreply.github.com> - 0.1.1-1
+- Add two-section Settings page (API configuration + interactive shortcut recorder)
+- Add provider brand-logo modal dialog with automatic URL/model presets, GNOME Keyring API key storage, and live connection test
+
 * Fri Dec 04 2026 yushun <yushun1990@users.noreply.github.com> - 0.1.0-1
 - Initial v0.1.0 Fedora RPM package for seltrans and seltrans-trigger
 - Includes single-page passage highlighting, collapsible header, real-human dictionary audio playback, local SQLite personal learning notebook, bilingual docs, and complete MIT/third-party license notices
