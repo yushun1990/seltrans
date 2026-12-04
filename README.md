@@ -12,7 +12,7 @@ Seltrans 是一款面向 Linux 桌面的 AI 英文阅读与学习助手，专为
 
 > 当前目标平台：Fedora / GNOME / Wayland · 英文 → 简体中文 · 需自行配置 OpenAI 兼容 API。
 
-![段落模式：原文高亮、翻译与阅读分析](docs/assets/screenshots/passage-mode.png)
+![段落模式：原文高亮、翻译与阅读分析](docs/assets/screenshots/passage-mode.webp)
 
 [快速开始](#快速开始) · [功能介绍](#功能介绍) · [隐私与数据](#隐私与数据) · [开发计划](#开发计划) · [反馈与参与](#反馈与参与)
 
@@ -124,7 +124,7 @@ python3 scripts/install-autostart.py
 
 例如，`checkpoints` 在发现协议中指需要进行授权验证的节点，`scalable` 强调能够适应规模增长的能力。词汇卡片提供语境释义、可用的原形与美式音标，并支持朗读和收藏。
 
-![折叠原文和译文后的阅读笔记](docs/assets/screenshots/passage-collapsed.png)
+![折叠原文与译文后查看重点词汇及语境释义](docs/assets/screenshots/vocabulary.webp)
 
 ### 3. 表达与用法：认识单词，不等于读懂句子
 
@@ -134,13 +134,15 @@ python3 scripts/install-autostart.py
 
 Seltrans 的分析原则是：**词汇精选，表达尽量完整。** 尽量发现值得学习的语言现象，同时避免机械堆砌和牵强解释。
 
+![表达与用法列表中对 meet these challenges 等搭配的解释](docs/assets/screenshots/expressions.webp)
+
 ### 4. 单词查询：轻量的词典式体验
 
 只选中一个单词时，Seltrans 会自动进入单词模式，无需手动切换。提供按词性组织的常见中文释义、可用的美式音标、发音和一键收藏。
 
 美式 IPA 来自本地 ipa-dict / CMUdict 衍生词典数据，而非由大模型编造；朗读优先使用可用的美式词典录音并进行本地缓存，必要时回退到本地 Piper（已安装时）或 eSpeak NG。
 
-![单词模式：音标、朗读及常见释义](docs/assets/screenshots/word-mode.png)
+![单词模式：音标、朗读及常见释义](docs/assets/screenshots/word-mode.webp)
 
 ### 5. 个人单词本：积累来自真实阅读的知识
 
@@ -148,7 +150,7 @@ Seltrans 的分析原则是：**词汇精选，表达尽量完整。** 尽量发
 
 所有学习条目都保存在本地 SQLite 数据库中，无需注册 Seltrans 账号。当你重新查看某条记录时，可以回到当初的阅读语境，知道自己为什么收藏它。
 
-![个人单词本：词条释义、搜索与阅读语境](docs/assets/screenshots/notebook.png)
+![个人单词本：词条释义、搜索与阅读语境](docs/assets/screenshots/notebook.webp)
 
 ## 键盘快捷键
 

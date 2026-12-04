@@ -12,7 +12,7 @@ Select a word, sentence, or passage, press `Alt+Q`, and get the help you need wi
 
 > Current target: Fedora / GNOME / Wayland · English → Simplified Chinese · Bring your own OpenAI-compatible API.
 
-![Passage mode: highlighted original text, translation and reading notes](docs/assets/screenshots/passage-mode.png)
+![Passage mode: highlighted original text, translation and reading notes](docs/assets/screenshots/passage-mode.webp)
 
 [Quick start](#quick-start) · [Features](#features) · [Privacy](#privacy) · [Roadmap](#roadmap) · [Feedback](#feedback)
 
@@ -120,7 +120,7 @@ Select a sentence or paragraph to see a natural Chinese translation while keepin
 
 Seltrans picks out relatively difficult, uncommon, technical, or contextually significant words. Notes explain their meaning in the current passage, include the canonical form and reliable US IPA when available, and let you listen to pronunciation or save an item for later.
 
-![Reading notes with collapsed passage header](docs/assets/screenshots/passage-collapsed.png)
+![Vocabulary and contextual meanings below the collapsed passage header](docs/assets/screenshots/vocabulary.webp)
 
 ### 3. Learn expressions, not just individual words
 
@@ -130,13 +130,15 @@ For instance, `meet these challenges` means addressing challenges, not literally
 
 The guiding principle is **selective vocabulary, thorough expression analysis**. The goal is to surface meaningful language without inventing unnecessary notes or listing every token.
 
+![Usage notes for expressions such as “meet these challenges”](docs/assets/screenshots/expressions.webp)
+
 ### 4. A dedicated single-word lookup
 
 Select one word to open a compact dictionary-style view automatically. Get common Chinese meanings grouped by part of speech, US IPA from local lexical data when available, pronunciation playback, and one-click saving. No manual mode switching is needed.
 
 Pronunciation uses cached US dictionary audio where available, with local Piper (if installed) or eSpeak NG fallback. IPA comes from offline ipa-dict/CMUdict-derived data rather than being invented by an LLM.
 
-![Word mode: IPA, pronunciation and Chinese definitions](docs/assets/screenshots/word-mode.png)
+![Word mode: IPA, pronunciation and Chinese definitions](docs/assets/screenshots/word-mode.webp)
 
 ### 5. A personal notebook built from real reading
 
@@ -144,7 +146,7 @@ Save more than words: collect phrasal verbs, idioms, collocations, expressions, 
 
 Your learning material is stored in local SQLite, without a Seltrans account. Return to the original context to remember why you saved an item in the first place.
 
-![Personal learning notebook: definitions, search and reading contexts](docs/assets/screenshots/notebook.png)
+![Personal learning notebook: definitions, search and reading contexts](docs/assets/screenshots/notebook.webp)
 
 ## Keyboard shortcuts
 
