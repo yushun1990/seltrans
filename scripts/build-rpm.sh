@@ -70,9 +70,12 @@ cp "$ROOT_DIR/packaging/desktop/io.github.yushun1990.seltrans.desktop" \
    "$STAGE_DIR/share/applications/io.github.yushun1990.seltrans.desktop"
 cp "$ROOT_DIR/scripts/install-autostart.py" "$STAGE_DIR/share/seltrans/install-autostart.py"
 cp "$ROOT_DIR/README.md" "$STAGE_DIR/doc/README.md"
+cp "$ROOT_DIR/README.en.md" "$STAGE_DIR/doc/README.en.md"
 cp "$ROOT_DIR/docs/config.example.toml" "$STAGE_DIR/doc/config.example.toml"
 cp "$ROOT_DIR/docs/M1.md" "$STAGE_DIR/doc/M1.md"
 cp "$ROOT_DIR/docs/M3.md" "$STAGE_DIR/doc/M3.md"
+cp "$ROOT_DIR/LICENSE" "$STAGE_DIR/licenses/LICENSE"
+cp "$ROOT_DIR/THIRD_PARTY_NOTICES.md" "$STAGE_DIR/licenses/THIRD_PARTY_NOTICES.md"
 cp "$ROOT_DIR/crates/seltrans-core/data/ipa-dict/LICENSE" "$STAGE_DIR/licenses/ipa-dict-LICENSE"
 cp "$ROOT_DIR/crates/seltrans-core/data/ipa-dict/LICENSE-CMUdict" "$STAGE_DIR/licenses/ipa-dict-LICENSE-CMUdict"
 

@@ -30,11 +30,21 @@ Seltrans 希望在解决当下阅读障碍的同时，让每一次查阅都能�
 
 ## 快速开始
 
-当前版本支持从源码构建，也提供本地构建 Fedora RPM 的脚本。预编译发行包与 COPR 分发仍在计划中，以下步骤不依赖尚未发布的软件包。
+### 1. 安装
 
-### 1. 构建与安装
+#### 方式一：安装预编译 Fedora RPM（推荐，Fedora 44 `x86_64`）
 
-在 Fedora 中安装构建依赖，并克隆仓库：
+可直接通过 DNF 安装 [GitHub Releases](https://github.com/yushun1990/seltrans/releases/tag/v0.1.0) 中的预编译 RPM 包（会自动拉取 `wl-clipboard`、`gtk4`、`libadwaita` 等运行时依赖，以及推荐的朗读依赖 `pipewire-utils`、`espeak-ng`）：
+
+```bash
+sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.0/seltrans-0.1.0-1.fc44.x86_64.rpm
+```
+
+Releases 页面同时提供便携二进制包 `seltrans-0.1.0-x86_64-unknown-linux-gnu.tar.gz` 与校验文件 `SHA256SUMS`（需 `glibc >= 2.39`、`gtk4`、`libadwaita`、`wl-clipboard`）。
+
+#### 方式二：从源码构建或本地打包 RPM（其他 Fedora 版本 / 架构）
+
+在 Fedora 中安装构建依赖，克隆仓库并本地构建安装 RPM：
 
 ```bash
 sudo dnf install git rust cargo gcc gtk4-devel libadwaita-devel wl-clipboard pipewire-utils espeak-ng pkgconf-pkg-config rpm-build desktop-file-utils python3
@@ -45,7 +55,7 @@ cd seltrans
 sudo dnf install ./target/rpm/RPMS/$(uname -m)/seltrans-*.rpm
 ```
 
-也可以仅从源码构建，不安装 RPM：
+也可以仅从源码编译二进制，不安装 RPM：
 
 ```bash
 cargo build --release --locked
@@ -57,12 +67,14 @@ cargo build --release --locked
 
 Seltrans 通过兼容 OpenAI Chat Completions API 的服务进行翻译和语言分析。用户需要自行提供服务地址、模型和凭据，服务商可能产生 API 使用费用。
 
-在仓库根目录执行（已有配置时不会覆盖）：
+创建配置文件（已有配置时不会覆盖）：
 
 ```bash
 mkdir -p ~/.config/seltrans
-cp -n docs/config.example.toml ~/.config/seltrans/config.toml
+cp -n /usr/share/doc/seltrans/config.example.toml ~/.config/seltrans/config.toml
 ```
+
+> 若使用便携二进制包或仅从源码构建，请改为复制解压目录下的 `config.example.toml` 或仓库中的 `docs/config.example.toml`。
 
 编辑 `~/.config/seltrans/config.toml`。以下以 DeepSeek 兼容配置为例：
 
@@ -102,13 +114,13 @@ seltrans
 
 ### 4. 可选：登录时自动启动
 
-在仓库根目录执行：
+若通过 RPM 安装：
 
 ```bash
-python3 scripts/install-autostart.py
+python3 /usr/share/seltrans/install-autostart.py
 ```
 
-若通过 RPM 安装且没有源码目录，可用 `python3 /usr/share/seltrans/install-autostart.py`。如果通过自己的启动脚本提供 API Key，可传入 `--launcher /absolute/path/to/launcher`，确保图形会话登录时常驻进程能够获得凭据。使用 `--disable` 可取消自动启动。
+若从源码仓库或便携二进制包运行，可在对应目录执行 `python3 scripts/install-autostart.py`。如果通过自己的启动脚本提供 API Key，可传入 `--launcher /absolute/path/to/launcher`，确保图形会话登录时常驻进程能够获得凭据。使用 `--disable` 可取消自动启动。
 
 更多说明见 [桌面配置及排查指南](docs/M1.md) 和 [服务配置示例](docs/config.example.toml)。如果调用失败，请检查常驻进程是否已启动、选中文本的应用是否支持 primary selection，以及 API 凭据和模型是否有效。
 
@@ -197,7 +209,7 @@ Seltrans 使用 Rust、GTK4 和 libadwaita 开发。轻量触发程序在窗口�
 
 后续重点：
 
-- 改善 Fedora 安装与首次使用体验，包括预编译 RPM 及计划中的 COPR 分发。
+- 改善首次使用配置体验，并推进 Fedora COPR 仓库分发与升级支持。
 - 引入 FSRS 间隔重复算法，复习从真实阅读中收藏的单词和表达。
 - 建立个人词汇难度模型，使系统逐渐了解用户掌握了哪些词汇，减少不必要的解释，并识别真正值得关注的内容。
 - 持续完善发音体验、桌面兼容性与响应速度。
@@ -213,3 +225,7 @@ Seltrans 使用 Rust、GTK4 和 libadwaita 开发。轻量触发程序在窗口�
 [提交问题或建议](https://github.com/yushun1990/seltrans/issues)。如需反馈故障，请尽量提供 Fedora 版本、桌面环境 / 会话类型、安装方式和复现步骤，并注意隐去 API Key、私人阅读内容等敏感信息。
 
 如果 Seltrans 对你的阅读和英语学习有所帮助，欢迎给项目一个 Star。
+
+## 开源许可
+
+本项目源码采用 [MIT License](LICENSE) 开源；发行包内置的美式音标词表（`ipa-dict` / `CMUdict`）及第三方依赖许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
