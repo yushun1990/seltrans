@@ -133,6 +133,7 @@ impl std::error::Error for ProviderError {}
 pub trait TranslationProvider: Send + Sync {
     fn analyze_passage(&self, passage: &str) -> Result<PassageAnalysis, ProviderError>;
     fn define_word(&self, word: &str) -> Result<Vec<WordSense>, ProviderError>;
+    fn test_connection(&self) -> Result<std::time::Duration, ProviderError>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

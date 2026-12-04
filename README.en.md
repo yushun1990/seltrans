@@ -65,16 +65,23 @@ This produces `target/release/seltrans` and `target/release/seltrans-trigger`.
 
 Seltrans uses an OpenAI-compatible chat-completions API for translation and language analysis. You supply the endpoint, model, and credentials; your provider may charge for usage.
 
-Create your configuration if you do not already have one:
+#### Graphical setup wizard (Recommended)
+
+Launch **Seltrans** from the GNOME app grid, or run:
 
 ```bash
-mkdir -p ~/.config/seltrans
-cp -n /usr/share/doc/seltrans/config.example.toml ~/.config/seltrans/config.toml
+seltrans settings
 ```
 
-> If you extracted the `.tar.gz` archive or built from source without installing the RPM, copy `config.example.toml` (or `docs/config.example.toml`) instead.
+In **AI Provider Settings**:
 
-Edit `~/.config/seltrans/config.toml`. For example, a DeepSeek-compatible configuration is:
+1. Pick a provider preset (**DeepSeek**, **OpenAI**, **SiliconFlow**, **DashScope**, **Ollama local**, or custom OpenAI-compatible URL);
+2. Paste your **API Key** (encrypted in **GNOME Keyring**, never written in plaintext to `config.toml`);
+3. Click **Test Connection** to verify your endpoint, model, and key, then click **Save & Activate** — Seltrans automatically creates `~/.config/seltrans/config.toml` and activates the provider immediately without restarting.
+
+#### Manual configuration & environment variable (Optional)
+
+If you prefer manual configuration, create `~/.config/seltrans/config.toml` (see `/usr/share/doc/seltrans/config.example.toml` or [docs/config.example.toml](docs/config.example.toml)):
 
 ```toml
 provider = "openai-compatible"
@@ -86,7 +93,7 @@ api_key_env = "DEEPSEEK_API_KEY"
 timeout_secs = 60
 ```
 
-Use the endpoint and model available to your account. Set the API key in the environment of the resident process, not in the TOML file. To try the application in your current terminal session (Bash):
+When no key is stored in GNOME Keyring, the resident reads the environment variable named by `api_key_env` (never place plaintext keys inside `config.toml`):
 
 ```bash
 read -rs -p 'API key: ' DEEPSEEK_API_KEY; echo
@@ -94,7 +101,7 @@ export DEEPSEEK_API_KEY
 seltrans
 ```
 
-If you built from source without installing the RPM, use `./target/release/seltrans` instead. Keep the resident process running while you read; its window starts hidden.
+Running `seltrans` directly keeps its window hidden until triggered; press `Ctrl+,` inside the window anytime to adjust provider settings.
 
 ### 3. Set your desktop shortcut
 
@@ -168,6 +175,7 @@ Your learning material is stored in local SQLite, without a Seltrans account. Re
 | `Ctrl+C` | Copy selected text, or the translation / definitions |
 | `Ctrl+S` | Save or remove the current word in Word mode |
 | `Ctrl+B` | Open or close the notebook |
+| `Ctrl+,` | Open or close AI provider settings |
 | `Ctrl+F` | Search the notebook |
 | `Ctrl+R` | Retry the current request |
 | `Esc` | Return from the notebook or hide the result window |
@@ -179,7 +187,8 @@ Seltrans does not watch the clipboard or automatically translate changing select
 
 | Default location | Purpose |
 | --- | --- |
-| `~/.config/seltrans/config.toml` | Provider configuration (API-key variable name, not the secret) |
+| `~/.config/seltrans/config.toml` | Provider configuration (created automatically on save; stores fallback env-var name, never plaintext secrets) |
+| OS Secret Store (GNOME Keyring) | Encrypted API key saved via the graphical setup wizard |
 | `~/.local/share/seltrans/vocabulary.db` | Saved learning items and reading contexts |
 | `~/.cache/seltrans/audio/` | Cached pronunciation audio |
 | `$XDG_RUNTIME_DIR/seltrans/` | Private IPC socket and lock |

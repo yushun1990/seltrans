@@ -1,34 +1,37 @@
+use std::io::ErrorKind;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use seltrans_core::analysis::TranslationProvider;
-use seltrans_core::config;
 use seltrans_core::ipc::{self, Invocation};
 use seltrans_core::notebook::{LearningRepository, SqliteLearningRepository};
-use seltrans_core::openai::OpenAiCompatibleProvider;
 
 mod highlight;
 mod notebook_ui;
+mod settings_ui;
 mod speech;
 mod ui;
 
 fn main() -> ExitCode {
-    if let Some(command) = std::env::args().nth(1) {
-        match command.as_str() {
-            "--help" | "-h" => {
-                println!(
-                    "Usage: seltrans [run]\n  run  Start once and remain resident (default)\nThe Alt+Q trigger is the separate seltrans-trigger executable."
-                );
-                return ExitCode::SUCCESS;
-            }
-            "run" => {}
-            other => {
-                eprintln!("seltrans: unknown command '{other}'; use seltrans --help");
-                return ExitCode::FAILURE;
-            }
+    let mode = match std::env::args().nth(1).as_deref() {
+        None | Some("run") => ui::StartupMode::Hidden,
+        Some("--open") => ui::StartupMode::PresentWindow,
+        Some("settings") | Some("--settings") | Some("setup") => ui::StartupMode::OpenSettings,
+        Some("--help") | Some("-h") => {
+            println!(
+                "Usage: seltrans [run | --open | settings]\n\
+                 \x20 run       Start once with window hidden and remain resident (default)\n\
+                 \x20 --open    Present the resident window (opens AI setup on first run)\n\
+                 \x20 settings  Open the AI provider setup & API key guide\n\
+                 The Alt+Q trigger is the separate seltrans-trigger executable."
+            );
+            return ExitCode::SUCCESS;
         }
-    }
-    match run_resident() {
+        Some(other) => {
+            eprintln!("seltrans: unknown command '{other}'; use seltrans --help");
+            return ExitCode::FAILURE;
+        }
+    };
+    match run_resident(mode) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("seltrans: {error}");
@@ -37,8 +40,17 @@ fn main() -> ExitCode {
     }
 }
 
-fn run_resident() -> Result<(), String> {
-    let (listener, socket_guard) = ipc::bind_resident().map_err(|e| e.to_string())?;
+fn run_resident(mode: ui::StartupMode) -> Result<(), String> {
+    let (listener, socket_guard) = match ipc::bind_resident() {
+        Ok(bound) => bound,
+        Err(error)
+            if error.kind() == ErrorKind::AlreadyExists && mode != ui::StartupMode::Hidden =>
+        {
+            return ui::activate_running_resident(mode);
+        }
+        Err(error) => return Err(error.to_string()),
+    };
+
     // Arrivals are delivered as main-context events instead of a polling
     // timeout, so the GTK loop can sleep fully between triggers.
     let (sender, receiver) = async_channel::bounded::<Invocation>(64);
@@ -50,26 +62,7 @@ fn run_resident() -> Result<(), String> {
             })
         })
     });
-    // A missing or invalid config must not break the resident M1 behavior;
-    // the reason is surfaced in the result window when a passage arrives.
-    let provider: Result<Arc<dyn TranslationProvider>, String> = match config::load() {
-        Ok(config) => {
-            let provider_name = config.provider.name();
-            match config.provider {
-                config::ProviderConfig::OpenAiCompatible(openai) => {
-                    println!(
-                        "seltrans: provider {provider_name} at {} (model {}, key from {})",
-                        openai.base_url, openai.model, openai.api_key_env
-                    );
-                    Ok(Arc::new(OpenAiCompatibleProvider::new(openai)))
-                }
-            }
-        }
-        Err(error) => {
-            eprintln!("seltrans: {error}");
-            Err(error.to_string())
-        }
-    };
+
     let repository: Result<Arc<dyn LearningRepository>, String> =
         match SqliteLearningRepository::open_default() {
             Ok(repo) => Ok(Arc::new(repo)),
@@ -81,7 +74,7 @@ fn run_resident() -> Result<(), String> {
     println!(
         "seltrans is resident. Set GNOME Alt+Q to seltrans-trigger; Ctrl+C stops this process."
     );
-    ui::run(receiver, provider, repository);
+    ui::run(receiver, repository, mode);
     // Do not remove the socket until the GTK resident instance has stopped.
     drop(socket_guard);
     Ok(())

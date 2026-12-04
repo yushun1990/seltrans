@@ -220,7 +220,7 @@ Tasks:
 - [x] Publish a tagged v0.1.0 GitHub Release with release notes, prebuilt Fedora RPMs for verified architectures (`fc44` `x86_64` RPM + Linux `x86_64` tarball), and checksums (`SHA256SUMS`).
 - [ ] Automate release builds and validate packages on clean supported Fedora installations; document supported Fedora versions and architectures rather than promising untested compatibility.
 - [ ] Set up a Fedora COPR repository for DNF installation and updates; verify actual install/upgrade instructions before publishing them.
-- [ ] Simplify first-run provider setup: guide users through endpoint, model, credentials and connection testing; explain that users supply their own provider and may incur API costs. Keep secrets in environment variables or an OS secret store, not plaintext configuration or the learning database.
+- [x] Simplify first-run provider setup: guide users through endpoint, model, credentials and connection testing; explain that users supply their own provider and may incur API costs. Keep secrets in environment variables or an OS secret store, not plaintext configuration or the learning database.
 - [ ] Guide users through GNOME shortcut setup, including conflicts, and optional login startup. Keep GNOME responsible for global shortcuts; preserve the resident app and lightweight trigger contract.
 - [ ] Provide actionable errors for missing credentials, unavailable selection, provider failure, and a non-running resident.
 - [ ] Complete outstanding desktop acceptance for M1–M5 on the declared platform; verify repeated selection, rapid invocations, word/passage modes, pronunciation, notebook persistence, update and uninstall behavior. Preserve learning data across upgrades and ordinary uninstall.
