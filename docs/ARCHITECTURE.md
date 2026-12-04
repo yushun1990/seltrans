@@ -343,7 +343,13 @@ Fallback:
 ~/.config/seltrans/config.toml
 ```
 
-Prefer API keys from environment variables or an OS secret store.
+Prefer API keys from an OS secret store (GNOME Keyring / Freedesktop Secret
+Service via `SecretStore` in `seltrans-core::secrets`, piping secrets over
+`secret-tool` stdin with an in-memory session cache) or environment variables.
+Saving settings in the GUI (`settings_ui.rs`) atomically creates
+`$XDG_CONFIG_HOME/seltrans/config.toml` (`0600`) without writing secrets to
+TOML or SQLite, supports non-destructive connection testing, and hot-swaps the
+active resident `TranslationProvider` without restarting `seltrans`.
 
 Example config may reference (see [config.example.toml](config.example.toml)):
 
@@ -455,6 +461,7 @@ crates/
       config.rs            # XDG config.toml loading and validation
       analysis.rs          # TranslationProvider trait + domain results/errors
       openai.rs            # OpenAI-compatible HTTP provider (the only HTTP dialect)
+      secrets.rs           # OS secret store (GNOME Keyring via secret-tool stdin) + session cache
       domain.rs
       selection.rs
       ipc.rs
@@ -463,6 +470,8 @@ crates/
     src/
       main.rs
       ui.rs
+      settings_ui.rs       # In-window AI provider onboarding, connection test, and hot-reload
+      notebook_ui.rs       # In-window personal SQLite notebook view
     # later: storage/ (GUI-free where possible, likely in core)
 ```
 

@@ -10,5 +10,6 @@ pub mod ipc;
 pub mod notebook;
 pub mod openai;
 pub mod pronunciation;
+pub mod secrets;
 pub mod selection;
 pub mod speech;

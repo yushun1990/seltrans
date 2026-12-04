@@ -67,16 +67,23 @@ cargo build --release --locked
 
 Seltrans 通过兼容 OpenAI Chat Completions API 的服务进行翻译和语言分析。用户需要自行提供服务地址、模型和凭据，服务商可能产生 API 使用费用。
 
-创建配置文件（已有配置时不会覆盖）：
+#### 图形化向导配置（推荐）
+
+从 GNOME 应用列表打开 **Seltrans**，或在终端执行：
 
 ```bash
-mkdir -p ~/.config/seltrans
-cp -n /usr/share/doc/seltrans/config.example.toml ~/.config/seltrans/config.toml
+seltrans settings
 ```
 
-> 若使用便携二进制包或仅从源码构建，请改为复制解压目录下的 `config.example.toml` 或仓库中的 `docs/config.example.toml`。
+在 **「AI 服务设置」** 页面中：
 
-编辑 `~/.config/seltrans/config.toml`。以下以 DeepSeek 兼容配置为例：
+1. 选择服务商预设（内置 **DeepSeek**、**OpenAI**、**硅基流动**、**通义千问**、**本地 Ollama**，也支持自定义兼容地址）；
+2. 粘贴你的 **API Key**（将加密存入系统密钥环 **GNOME Keyring**，绝不以明文写入配置文件）；
+3. 点击 **「测试连接」** 验证模型与密钥连通性，再点击 **「保存并启用」** —— 程序会自动创建 `~/.config/seltrans/config.toml`，并在当前常驻进程中立即生效，后续无论是桌面图标启动还是登录自启动都能直接读取密钥。
+
+#### 手动配置文件与环境变量（可选）
+
+如果你偏好命令行配置，也可以手动创建 `~/.config/seltrans/config.toml`（可参考 `/usr/share/doc/seltrans/config.example.toml` 或仓库中的 [docs/config.example.toml](docs/config.example.toml)）：
 
 ```toml
 provider = "openai-compatible"
@@ -88,7 +95,7 @@ api_key_env = "DEEPSEEK_API_KEY"
 timeout_secs = 60
 ```
 
-请使用自己的账号实际可用的服务地址和模型。API Key 通过常驻进程的环境变量提供，不应直接写入配置文件。在当前 Bash 终端中可以这样启动：
+当系统密钥环中未保存密钥时，常驻进程会回退读取 `api_key_env` 指定的环境变量（切勿将明文密钥直接写入 `config.toml`）：
 
 ```bash
 read -rs -p 'API key: ' DEEPSEEK_API_KEY; echo
@@ -96,7 +103,7 @@ export DEEPSEEK_API_KEY
 seltrans
 ```
 
-如果仅从源码构建，则将最后一行替换为 `./target/release/seltrans`。程序启动时窗口隐藏，阅读期间请保持常驻进程运行。
+直接运行 `seltrans` 时窗口默认保持隐藏，阅读期间请保持常驻进程运行；也可随时在窗口内按 `Ctrl+,` 修改服务配置。
 
 ### 3. 配置 GNOME 全局快捷键
 
@@ -172,6 +179,7 @@ Seltrans 的分析原则是：**词汇精选，表达尽量完整。** 尽量发
 | `Ctrl+C` | 复制选中文本，或在未选中文本时复制译文 / 释义 |
 | `Ctrl+S` | 在单词模式收藏 / 取消收藏当前单词 |
 | `Ctrl+B` | 打开 / 关闭单词本 |
+| `Ctrl+,` | 打开 / 关闭 AI 服务设置 |
 | `Ctrl+F` | 搜索单词本 |
 | `Ctrl+R` | 重试当前请求 |
 | `Esc` | 返回阅读页面或隐藏窗口 |
@@ -183,7 +191,8 @@ Seltrans 不监控剪贴板，不会因为选中文本发生变化而自动翻�
 
 | 默认路径 | 用途 |
 | --- | --- |
-| `~/.config/seltrans/config.toml` | 服务配置，仅记录 API Key 环境变量名称，不记录密钥本身 |
+| `~/.config/seltrans/config.toml` | 服务配置（自动创建；仅记录地址、模型与备用环境变量名，不记录明文密钥） |
+| 系统密钥环（GNOME Keyring） | 加密保存通过图形向导配置的 API Key |
 | `~/.local/share/seltrans/vocabulary.db` | 本地学习条目与阅读语境 |
 | `~/.cache/seltrans/audio/` | 发音录音缓存 |
 | `$XDG_RUNTIME_DIR/seltrans/` | 私有 IPC socket 和锁 |

@@ -1,12 +1,21 @@
 [Desktop Entry]
 Type=Application
 Name=Seltrans
+Name[zh_CN]=Seltrans 英文阅读助手
 GenericName=English Reading Assistant
+GenericName[zh_CN]=英文阅读与学习助手
 Comment=Context-aware English reading, translation, and personal vocabulary assistant
-Exec=/usr/bin/seltrans
+Comment[zh_CN]=上下文感知英文阅读、翻译分析与本地个人单词本
+Exec=/usr/bin/seltrans --open
 Icon=accessories-dictionary
 Terminal=false
 Categories=Education;Languages;GTK;
 Keywords=English;Translate;Dictionary;Vocabulary;Reading;
-StartupNotify=false
+StartupNotify=true
 StartupWMClass=io.github.yushun1990.seltrans
+Actions=settings;
+
+[Desktop Action settings]
+Name=AI Provider Settings
+Name[zh_CN]=AI 服务设置
+Exec=/usr/bin/seltrans settings

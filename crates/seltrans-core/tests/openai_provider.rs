@@ -10,6 +10,7 @@ use std::time::Duration;
 use seltrans_core::analysis::{ExpressionKind, ProviderError, TranslationProvider};
 use seltrans_core::config::OpenAiCompatibleConfig;
 use seltrans_core::openai::OpenAiCompatibleProvider;
+use seltrans_core::secrets::MemorySecretStore;
 
 /// Per-test unique env var; edition 2024 requires an unsafe block because
 /// mutating the process environment is unsound under parallelism. The name
@@ -313,4 +314,24 @@ fn reports_unreachable_endpoints_as_network_errors() {
         .analyze_passage("hi")
         .unwrap_err();
     assert!(matches!(error, ProviderError::Network(_)), "{error}");
+}
+
+#[test]
+fn secret_store_supplies_api_key_and_supports_connection_test() {
+    let absent = "SELTRANS_M3_SECRET_STORE_ONLY_ENV_99B1";
+    let server = mock_server(Some(http_response("200 OK", &completion_body("OK"))));
+    let config = OpenAiCompatibleConfig {
+        base_url: server.base_url.clone(),
+        model: "deepseek-chat".to_owned(),
+        api_key_env: absent.to_owned(),
+        timeout_secs: 5,
+    };
+    let store = std::sync::Arc::new(MemorySecretStore::with_key("keyring-secret-token"));
+    let provider = OpenAiCompatibleProvider::with_secret_store(config, store);
+
+    let elapsed = provider.test_connection().unwrap();
+    assert!(elapsed < Duration::from_secs(5));
+
+    let request = server.request.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(request.contains("Authorization: Bearer keyring-secret-token"));
 }

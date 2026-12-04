@@ -10,6 +10,7 @@ URL:            https://github.com/yushun1990/seltrans
 Source0:        %{name}-%{version}.tar.gz
 
 Requires:       wl-clipboard
+Recommends:     libsecret
 Recommends:     pipewire-utils
 Recommends:     espeak-ng
 

@@ -4,13 +4,15 @@
 
 use std::error::Error as _;
 use std::io::Read;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::analysis::{
     ExpressionKind, ExpressionNote, PassageAnalysis, ProviderError, TranslationProvider,
     VocabularyNote, WordSense,
 };
 use crate::config::OpenAiCompatibleConfig;
+use crate::secrets::SecretStore;
 
 pub const ANALYSIS_SCHEMA_VERSION: u32 = 1;
 /// Generous caps guarding against garbage responses, not expected sizes.
@@ -49,6 +51,7 @@ reason and explanation are optional.";
 pub struct OpenAiCompatibleProvider {
     agent: ureq::Agent,
     config: OpenAiCompatibleConfig,
+    secret_store: Option<Arc<dyn SecretStore>>,
 }
 
 const WORD_PROMPT: &str = r#"Explain the selected English word to a reader of Simplified Chinese.
@@ -57,23 +60,54 @@ Use compact Chinese labels such as 名词 or 动词 and concise Chinese definiti
 inflection. No surrounding sentence is supplied. Do not assume a particular context or provide
 phonetics. Reply only with JSON: {"schema_version":1,"senses":[{"part_of_speech":"…","meaning":"…"}]}."#;
 
+const CONNECTION_TEST_PROMPT: &str = "Reply with the single word OK.";
+
 impl OpenAiCompatibleProvider {
     pub fn new(config: OpenAiCompatibleConfig) -> Self {
         Self {
             agent: ureq::AgentBuilder::new().build(),
             config,
+            secret_store: None,
+        }
+    }
+
+    pub fn with_secret_store(
+        config: OpenAiCompatibleConfig,
+        secret_store: Arc<dyn SecretStore>,
+    ) -> Self {
+        Self {
+            agent: ureq::AgentBuilder::new().build(),
+            config,
+            secret_store: Some(secret_store),
         }
     }
 
     fn api_key(&self) -> Result<String, ProviderError> {
+        if let Some(store) = &self.secret_store
+            && let Ok(Some(key)) = store.load_api_key()
+            && !key.trim().is_empty()
+        {
+            return Ok(key.trim().to_owned());
+        }
         std::env::var(&self.config.api_key_env)
             .ok()
-            .filter(|key| !key.trim().is_empty())
+            .map(|key| key.trim().to_owned())
+            .filter(|key| !key.is_empty())
             .ok_or_else(|| ProviderError::MissingApiKey {
                 env_var: self.config.api_key_env.clone(),
             })
     }
+
     fn completion(&self, prompt: &str, selection: &str) -> Result<String, ProviderError> {
+        self.completion_with_timeout(prompt, selection, self.config.timeout_secs)
+    }
+
+    fn completion_with_timeout(
+        &self,
+        prompt: &str,
+        selection: &str,
+        timeout_secs: u64,
+    ) -> Result<String, ProviderError> {
         let api_key = self.api_key()?;
         let url = format!("{}/chat/completions", self.config.base_url);
         let body = ureq::json!({
@@ -86,7 +120,7 @@ impl OpenAiCompatibleProvider {
         let request = self
             .agent
             .post(&url)
-            .timeout(Duration::from_secs(self.config.timeout_secs))
+            .timeout(Duration::from_secs(timeout_secs))
             .set("Authorization", &format!("Bearer {api_key}"));
         match request.send_json(body) {
             Ok(response) => {
@@ -113,7 +147,7 @@ impl OpenAiCompatibleProvider {
                 }
             }
             Err(ureq::Error::Transport(transport)) => {
-                Err(classify_transport(transport, self.config.timeout_secs))
+                Err(classify_transport(transport, timeout_secs))
             }
         }
     }
@@ -127,6 +161,19 @@ impl TranslationProvider for OpenAiCompatibleProvider {
     fn define_word(&self, word: &str) -> Result<Vec<WordSense>, ProviderError> {
         let content = self.completion(WORD_PROMPT, word)?;
         parse_word_senses(&content)
+    }
+
+    fn test_connection(&self) -> Result<Duration, ProviderError> {
+        let started = Instant::now();
+        let probe_timeout = self.config.timeout_secs.clamp(1, 15);
+        let content =
+            self.completion_with_timeout(CONNECTION_TEST_PROMPT, "ping", probe_timeout)?;
+        if content.trim().is_empty() {
+            return Err(ProviderError::MalformedResponse(
+                "empty completion content".to_owned(),
+            ));
+        }
+        Ok(started.elapsed())
     }
 }
 

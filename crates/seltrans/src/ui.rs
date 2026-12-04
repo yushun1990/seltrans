@@ -13,7 +13,18 @@ use adw::{gio, glib, gtk};
 
 use crate::highlight::render_highlighted_passage;
 use crate::notebook_ui::{NotebookHandle, NotebookView, save_toggle_button};
+use crate::settings_ui::{ProviderHandle, SettingsView};
 use crate::speech::SpeechPlayer;
+
+pub const APP_ID: &str = "io.github.yushun1990.seltrans";
+const APP_DBUS_PATH: &str = "/io/github/yushun1990/seltrans";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartupMode {
+    Hidden,
+    PresentWindow,
+    OpenSettings,
+}
 use seltrans_core::analysis::{
     ExpressionKind, ExpressionNote, PassageAnalysis, ProviderError, TranslationProvider,
     VocabularyNote, WordSense,
@@ -361,7 +372,9 @@ impl AnalysisFailure {
             Self::Provider(error) => match error {
                 ProviderError::MissingApiKey { env_var } => (
                     "未设置 API 密钥",
-                    format!("请在启动 Seltrans 前设置环境变量 {env_var}"),
+                    format!(
+                        "可点击「配置 AI 服务」将密钥安全存入系统密钥环，或在启动前设置环境变量 {env_var}"
+                    ),
                 ),
                 ProviderError::Timeout { after_secs } => (
                     "请求超时",
@@ -369,7 +382,9 @@ impl AnalysisFailure {
                 ),
                 ProviderError::Auth { status } => (
                     "API 密钥验证失败",
-                    format!("服务拒绝了当前密钥（HTTP {status}），请检查密钥与模型访问权限"),
+                    format!(
+                        "服务拒绝了当前密钥（HTTP {status}），请点击「配置 AI 服务」检查密钥与模型访问权限"
+                    ),
                 ),
                 ProviderError::RateLimited => (
                     "请求过于频繁",
@@ -384,6 +399,27 @@ impl AnalysisFailure {
                 }
             },
         }
+    }
+
+    fn shows_settings_action(&self) -> bool {
+        matches!(
+            self,
+            Self::NotConfigured(_)
+                | Self::Provider(
+                    ProviderError::MissingApiKey { .. }
+                        | ProviderError::Auth { .. }
+                        | ProviderError::Network(_)
+                        | ProviderError::Api { .. }
+                )
+        )
+    }
+
+    fn prefers_settings_action(&self) -> bool {
+        matches!(
+            self,
+            Self::NotConfigured(_)
+                | Self::Provider(ProviderError::MissingApiKey { .. } | ProviderError::Auth { .. })
+        )
     }
 }
 
@@ -404,12 +440,13 @@ struct HighlightState {
     expressions: Vec<ExpressionNote>,
 }
 
-/// Inline error card with full wrapped diagnostics and a one-click retry action.
+/// Inline error card with full wrapped diagnostics, setup shortcut, and retry.
 #[derive(Clone)]
 struct ErrorCard {
     root: gtk::Box,
     title: gtk::Label,
     detail: gtk::Label,
+    settings_button: gtk::Button,
     retry_button: gtk::Button,
 }
 
@@ -439,6 +476,17 @@ impl ErrorCard {
         title.add_css_class("error-title");
         header.append(&title);
 
+        let settings_button = gtk::Button::new();
+        settings_button.set_child(Some(
+            &adw::ButtonContent::builder()
+                .icon_name("emblem-system-symbolic")
+                .label("配置 AI 服务")
+                .build(),
+        ));
+        settings_button.set_tooltip_text(Some("打开 AI 服务与 API Key 配置向导 (Ctrl+,)"));
+        settings_button.set_visible(false);
+        header.append(&settings_button);
+
         let retry_button = gtk::Button::new();
         retry_button.set_child(Some(
             &adw::ButtonContent::builder()
@@ -461,6 +509,7 @@ impl ErrorCard {
             root,
             title,
             detail,
+            settings_button,
             retry_button,
         }
     }
@@ -470,6 +519,15 @@ impl ErrorCard {
         self.title.set_text(summary);
         self.detail.set_text(&detail);
         self.detail.select_region(0, 0);
+        self.settings_button
+            .set_visible(failure.shows_settings_action());
+        if failure.prefers_settings_action() {
+            self.settings_button.add_css_class("suggested-action");
+            self.retry_button.remove_css_class("suggested-action");
+        } else {
+            self.settings_button.remove_css_class("suggested-action");
+            self.retry_button.add_css_class("suggested-action");
+        }
     }
 }
 
@@ -1219,18 +1277,52 @@ impl WordView {
     }
 }
 
+pub fn activate_running_resident(mode: StartupMode) -> Result<(), String> {
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .map_err(|error| format!("cannot connect to session D-Bus: {error}"))?;
+    let (method, params) = match mode {
+        StartupMode::OpenSettings => (
+            "ActivateAction",
+            glib::Variant::parse(None, "('open-settings', @av [], @a{sv} {})")
+                .map_err(|error| error.to_string())?,
+        ),
+        StartupMode::PresentWindow | StartupMode::Hidden => (
+            "Activate",
+            glib::Variant::parse(None, "(@a{sv} {},)").map_err(|error| error.to_string())?,
+        ),
+    };
+    bus.call_sync(
+        Some(APP_ID),
+        APP_DBUS_PATH,
+        "org.freedesktop.Application",
+        method,
+        Some(&params),
+        None,
+        gio::DBusCallFlags::NONE,
+        2000,
+        gio::Cancellable::NONE,
+    )
+    .map(|_| ())
+    .map_err(|error| format!("seltrans is already running ({error})"))
+}
+
 pub fn run(
     receiver: async_channel::Receiver<Invocation>,
-    provider: Result<Arc<dyn TranslationProvider>, String>,
     repository: Result<Arc<dyn LearningRepository>, String>,
+    startup_mode: StartupMode,
 ) {
-    let app = adw::Application::builder()
-        .application_id("io.github.yushun1990.seltrans")
-        .build();
+    type ActionCallback = Rc<dyn Fn()>;
+
+    let app = adw::Application::builder().application_id(APP_ID).build();
     let receiver = Rc::new(receiver);
+    let activate_handler: Rc<RefCell<Option<ActionCallback>>> = Rc::new(RefCell::new(None));
     app.connect_activate(move |app| {
-        // Repeated activation must not build another result window.
+        // Repeated activation must never build another result window; instead,
+        // bring the single resident window forward.
         if !app.windows().is_empty() {
+            if let Some(cb) = activate_handler.borrow().as_ref() {
+                cb();
+            }
             return;
         }
         let receiver = receiver.clone();
@@ -1259,6 +1351,7 @@ pub fn run(
             move |_| speech.stop()
         ));
 
+        let provider_handle = ProviderHandle::load_default();
         let notebook = NotebookHandle::new(repository.clone());
         let style_manager = adw::StyleManager::default();
 
@@ -1272,7 +1365,7 @@ pub fn run(
         );
 
         // Header bar: mode badge / back button on the left, title in center,
-        // Notebook entry + main menu on the right.
+        // Notebook + Settings + main menu on the right.
         let toolbar = adw::ToolbarView::new();
         toolbar.set_top_bar_style(adw::ToolbarStyle::Raised);
 
@@ -1285,7 +1378,7 @@ pub fn run(
                 .label("返回")
                 .build(),
         ));
-        back_button.set_tooltip_text(Some("返回阅读页 (Esc / Ctrl+B)"));
+        back_button.set_tooltip_text(Some("返回上一页 (Esc)"));
         back_button.set_visible(false);
         header.pack_start(&back_button);
 
@@ -1308,6 +1401,7 @@ pub fn run(
         app.set_accels_for_action("app.quit", &["<Control>q"]);
 
         let menu = gio::Menu::new();
+        menu.append(Some("AI 服务设置…"), Some("win.open-settings"));
         menu.append(Some("打开单词本"), Some("win.toggle-notebook"));
         menu.append(Some("隐藏窗口"), Some("window.close"));
         menu.append(Some("退出 Seltrans"), Some("app.quit"));
@@ -1317,6 +1411,12 @@ pub fn run(
             .menu_model(&menu)
             .build();
         header.pack_end(&menu_button);
+
+        let settings_button = gtk::Button::from_icon_name("emblem-system-symbolic");
+        settings_button.add_css_class("flat");
+        settings_button.add_css_class("notebook-nav-btn");
+        settings_button.set_tooltip_text(Some("AI 服务与 API Key 设置 (Ctrl+,)"));
+        header.pack_end(&settings_button);
 
         // Notebook navigation button with live saved-item count.
         let nb_btn_box = gtk::Box::builder()
@@ -1351,13 +1451,18 @@ pub fn run(
         banner.connect_button_clicked(|banner| banner.set_revealed(false));
         toolbar.add_top_bar(&banner);
 
-        // Top-level view stack: guide, passage mode, word mode, or notebook.
+        let (empty_page, empty_setup_btn, refresh_empty_status) =
+            build_empty_status_page(&provider_handle);
+        provider_handle.set_on_change(refresh_empty_status.clone());
+        refresh_empty_status();
+
+        // Top-level view stack: guide, passage mode, word mode, notebook, or settings.
         let main_stack = gtk::Stack::builder()
             .transition_type(gtk::StackTransitionType::Crossfade)
             .transition_duration(140)
             .vexpand(true)
             .build();
-        main_stack.add_named(&build_empty_status_page(), Some("empty"));
+        main_stack.add_named(&empty_page, Some("empty"));
         main_stack.add_named(&passage_view.root, Some("passage"));
         main_stack.add_named(&word_view.page, Some("word"));
         main_stack.add_named(&notebook_view.root, Some("notebook"));
@@ -1396,15 +1501,15 @@ pub fn run(
         notebook.set_on_change(update_notebook_badge.clone());
         update_notebook_badge();
 
-        // Navigation helpers between Reading pages and the Notebook view.
+        // Navigation helpers between Reading pages, Notebook, and Settings.
         let last_reading_view = Rc::new(Cell::new("empty"));
         let sync_header_chrome: Rc<dyn Fn()> = Rc::new({
             let main_stack = main_stack.clone();
-            let last_reading_view = last_reading_view.clone();
             let mode_badge = mode_badge.clone();
             let back_button = back_button.clone();
             let window_title = window_title.clone();
             let notebook_button = notebook_button.clone();
+            let settings_button = settings_button.clone();
             move || {
                 let current = main_stack
                     .visible_child_name()
@@ -1414,8 +1519,16 @@ pub fn run(
                     "notebook" => {
                         window_title.set_title("单词本");
                         mode_badge.set_visible(false);
-                        back_button.set_visible(last_reading_view.get() != "empty");
+                        back_button.set_visible(true);
                         notebook_button.add_css_class("active-nav");
+                        settings_button.remove_css_class("active-nav");
+                    }
+                    "settings" => {
+                        window_title.set_title("AI 服务设置");
+                        mode_badge.set_visible(false);
+                        back_button.set_visible(true);
+                        notebook_button.remove_css_class("active-nav");
+                        settings_button.add_css_class("active-nav");
                     }
                     "word" => {
                         window_title.set_title("Seltrans");
@@ -1423,6 +1536,7 @@ pub fn run(
                         mode_badge.set_visible(true);
                         back_button.set_visible(false);
                         notebook_button.remove_css_class("active-nav");
+                        settings_button.remove_css_class("active-nav");
                     }
                     "passage" => {
                         window_title.set_title("Seltrans");
@@ -1430,12 +1544,14 @@ pub fn run(
                         mode_badge.set_visible(true);
                         back_button.set_visible(false);
                         notebook_button.remove_css_class("active-nav");
+                        settings_button.remove_css_class("active-nav");
                     }
                     _ => {
                         window_title.set_title("Seltrans");
                         mode_badge.set_visible(false);
                         back_button.set_visible(false);
                         notebook_button.remove_css_class("active-nav");
+                        settings_button.remove_css_class("active-nav");
                     }
                 }
             }
@@ -1475,22 +1591,6 @@ pub fn run(
             }
         });
 
-        let toggle_nb_action = gio::SimpleAction::new("toggle-notebook", None);
-        toggle_nb_action.connect_activate({
-            let toggle_notebook = toggle_notebook.clone();
-            move |_, _| toggle_notebook()
-        });
-        window.add_action(&toggle_nb_action);
-
-        notebook_button.connect_clicked({
-            let toggle_notebook = toggle_notebook.clone();
-            move |_| toggle_notebook()
-        });
-        back_button.connect_clicked({
-            let return_to_reading = return_to_reading.clone();
-            move |_| return_to_reading()
-        });
-
         // GTK normally exits when its last window closes. An owned application
         // hold keeps the resident process alive even while hidden.
         let keep_alive = app.hold();
@@ -1498,18 +1598,20 @@ pub fn run(
         let (outcome_sender, outcome_receiver) = async_channel::bounded::<AnalysisOutcome>(64);
         let current_sequence = Rc::new(Cell::new(0_u64));
         let is_loading = Rc::new(Cell::new(false));
+        let had_failed_analysis = Rc::new(Cell::new(false));
         let last_request = Rc::new(RefCell::new(None::<(u64, SelectionMode, String)>));
         let current_primary_copy = Rc::new(RefCell::new(None::<(&'static str, String)>));
 
-        // Shared retry trigger used by both ErrorCards and Ctrl+R.
+        // Shared retry trigger used by ErrorCards, Ctrl+R, and post-setup auto-retry.
         let trigger_retry: Rc<dyn Fn()> = Rc::new({
             let is_loading = is_loading.clone();
+            let had_failed_analysis = had_failed_analysis.clone();
             let last_request = last_request.clone();
             let current_primary_copy = current_primary_copy.clone();
             let banner = banner.clone();
             let passage_view = passage_view.clone();
             let word_view = word_view.clone();
-            let provider = provider.clone();
+            let provider_handle = provider_handle.clone();
             let outcome_sender = outcome_sender.clone();
             move || {
                 if is_loading.get() {
@@ -1519,14 +1621,123 @@ pub fn run(
                     return;
                 };
                 is_loading.set(true);
+                had_failed_analysis.set(false);
                 current_primary_copy.borrow_mut().take();
                 banner.set_revealed(false);
                 match mode {
                     SelectionMode::Passage => passage_view.restart_loading(),
                     SelectionMode::Word => word_view.restart_loading(),
                 }
-                spawn_analysis(&provider, &outcome_sender, sequence, mode, text);
+                spawn_analysis(
+                    &provider_handle.provider(),
+                    &outcome_sender,
+                    sequence,
+                    mode,
+                    text,
+                );
             }
+        });
+
+        let on_settings_saved: Rc<dyn Fn()> = Rc::new({
+            let return_to_reading = return_to_reading.clone();
+            let had_failed_analysis = had_failed_analysis.clone();
+            let trigger_retry = trigger_retry.clone();
+            move || {
+                return_to_reading();
+                if had_failed_analysis.get() {
+                    trigger_retry();
+                }
+            }
+        });
+
+        let settings_view =
+            SettingsView::new(provider_handle.clone(), overlay.clone(), on_settings_saved);
+        main_stack.add_named(&settings_view.root, Some("settings"));
+
+        let open_settings: Rc<dyn Fn()> = Rc::new({
+            let main_stack = main_stack.clone();
+            let settings_view = settings_view.clone();
+            let provider_handle = provider_handle.clone();
+            let sync_header_chrome = sync_header_chrome.clone();
+            move || {
+                settings_view.populate_from_current();
+                main_stack.set_visible_child_name("settings");
+                sync_header_chrome();
+                if !provider_handle.is_ready() {
+                    settings_view.focus_api_key();
+                }
+            }
+        });
+
+        let toggle_settings: Rc<dyn Fn()> = Rc::new({
+            let main_stack = main_stack.clone();
+            let open_settings = open_settings.clone();
+            let return_to_reading = return_to_reading.clone();
+            move || {
+                if main_stack.visible_child_name().as_deref() == Some("settings") {
+                    return_to_reading();
+                } else {
+                    open_settings();
+                }
+            }
+        });
+
+        let toggle_nb_action = gio::SimpleAction::new("toggle-notebook", None);
+        toggle_nb_action.connect_activate({
+            let toggle_notebook = toggle_notebook.clone();
+            move |_, _| toggle_notebook()
+        });
+        window.add_action(&toggle_nb_action);
+
+        let open_settings_win_action = gio::SimpleAction::new("open-settings", None);
+        open_settings_win_action.connect_activate({
+            let open_settings = open_settings.clone();
+            move |_, _| open_settings()
+        });
+        window.add_action(&open_settings_win_action);
+
+        let open_settings_app_action = gio::SimpleAction::new("open-settings", None);
+        open_settings_app_action.connect_activate({
+            let open_settings = open_settings.clone();
+            let window = window.clone();
+            move |_, _| {
+                open_settings();
+                window.present();
+            }
+        });
+        app.add_action(&open_settings_app_action);
+        app.set_accels_for_action("win.open-settings", &["<Control>comma"]);
+
+        *activate_handler.borrow_mut() = Some(Rc::new({
+            let window = window.clone();
+            let provider_handle = provider_handle.clone();
+            let open_settings = open_settings.clone();
+            let main_stack = main_stack.clone();
+            move || {
+                if !provider_handle.is_ready()
+                    && main_stack.visible_child_name().as_deref() == Some("empty")
+                {
+                    open_settings();
+                }
+                window.present();
+            }
+        }));
+
+        notebook_button.connect_clicked({
+            let toggle_notebook = toggle_notebook.clone();
+            move |_| toggle_notebook()
+        });
+        settings_button.connect_clicked({
+            let toggle_settings = toggle_settings.clone();
+            move |_| toggle_settings()
+        });
+        empty_setup_btn.connect_clicked({
+            let open_settings = open_settings.clone();
+            move |_| open_settings()
+        });
+        back_button.connect_clicked({
+            let return_to_reading = return_to_reading.clone();
+            move |_| return_to_reading()
         });
 
         passage_view.error_card.retry_button.connect_clicked({
@@ -1537,9 +1748,18 @@ pub fn run(
             let trigger_retry = trigger_retry.clone();
             move |_| trigger_retry()
         });
+        passage_view.error_card.settings_button.connect_clicked({
+            let open_settings = open_settings.clone();
+            move |_| open_settings()
+        });
+        word_view.error_card.settings_button.connect_clicked({
+            let open_settings = open_settings.clone();
+            move |_| open_settings()
+        });
 
         // Keyboard controller:
-        // - Esc: return from Notebook to Reading page (if any), else hide window
+        // - Esc: return from Notebook/Settings to Reading page, else hide window
+        // - Ctrl+,: open/close AI Provider Settings
         // - Ctrl+B: toggle Notebook view
         // - Ctrl+F: focus Notebook search entry
         // - Ctrl+S: toggle Save in Word mode
@@ -1550,9 +1770,9 @@ pub fn run(
         let window_for_keys = window.downgrade();
         key_controller.connect_key_pressed({
             let main_stack = main_stack.clone();
-            let last_reading_view = last_reading_view.clone();
             let return_to_reading = return_to_reading.clone();
             let toggle_notebook = toggle_notebook.clone();
+            let toggle_settings = toggle_settings.clone();
             let notebook_view = notebook_view.clone();
             let word_view = word_view.clone();
             let overlay = overlay.clone();
@@ -1562,7 +1782,7 @@ pub fn run(
                 let current_page = main_stack.visible_child_name();
                 let current_name = current_page.as_deref();
                 if key == gtk::gdk::Key::Escape {
-                    if current_name == Some("notebook") && last_reading_view.get() != "empty" {
+                    if matches!(current_name, Some("notebook" | "settings")) {
                         return_to_reading();
                     } else if let Some(window) = window_for_keys.upgrade() {
                         window.hide();
@@ -1576,6 +1796,10 @@ pub fn run(
                     return glib::Propagation::Proceed;
                 }
                 match key {
+                    gtk::gdk::Key::comma => {
+                        toggle_settings();
+                        return glib::Propagation::Stop;
+                    }
                     gtk::gdk::Key::b | gtk::gdk::Key::B => {
                         toggle_notebook();
                         return glib::Propagation::Stop;
@@ -1588,7 +1812,9 @@ pub fn run(
                         word_view.trigger_save();
                         return glib::Propagation::Stop;
                     }
-                    gtk::gdk::Key::c | gtk::gdk::Key::C if current_name != Some("notebook") => {
+                    gtk::gdk::Key::c | gtk::gdk::Key::C
+                        if !matches!(current_name, Some("notebook" | "settings")) =>
+                    {
                         let Some(window) = window_for_keys.upgrade() else {
                             return glib::Propagation::Proceed;
                         };
@@ -1601,7 +1827,9 @@ pub fn run(
                             return glib::Propagation::Stop;
                         }
                     }
-                    gtk::gdk::Key::r | gtk::gdk::Key::R if current_name != Some("notebook") => {
+                    gtk::gdk::Key::r | gtk::gdk::Key::R
+                        if !matches!(current_name, Some("notebook" | "settings")) =>
+                    {
                         trigger_retry();
                         return glib::Propagation::Stop;
                     }
@@ -1628,9 +1856,10 @@ pub fn run(
             let overlay = overlay.clone();
             let current_sequence = current_sequence.clone();
             let is_loading = is_loading.clone();
+            let had_failed_analysis = had_failed_analysis.clone();
             let last_request = last_request.clone();
             let current_primary_copy = current_primary_copy.clone();
-            let provider = provider.clone();
+            let provider_handle = provider_handle.clone();
             let outcome_sender = outcome_sender.clone();
             async move {
                 let _keep_alive = keep_alive;
@@ -1656,6 +1885,7 @@ pub fn run(
                     speech.stop();
                     banner.set_revealed(false);
                     is_loading.set(true);
+                    had_failed_analysis.set(false);
                     current_primary_copy.borrow_mut().take();
 
                     let trimmed = latest.text.trim();
@@ -1680,7 +1910,13 @@ pub fn run(
                     clear_initial_focus(&window);
 
                     last_request.replace(Some((latest.sequence, mode, query.clone())));
-                    spawn_analysis(&provider, &outcome_sender, latest.sequence, mode, query);
+                    spawn_analysis(
+                        &provider_handle.provider(),
+                        &outcome_sender,
+                        latest.sequence,
+                        mode,
+                        query,
+                    );
                 }
             }
         });
@@ -1698,6 +1934,7 @@ pub fn run(
             let style_manager = style_manager.clone();
             let current_sequence = current_sequence.clone();
             let is_loading = is_loading.clone();
+            let had_failed_analysis = had_failed_analysis.clone();
             let last_request = last_request.clone();
             let current_primary_copy = current_primary_copy.clone();
             async move {
@@ -1708,11 +1945,13 @@ pub fn run(
                     is_loading.set(false);
                     match outcome.result {
                         Ok(ReadingResult::Word(senses)) => {
+                            had_failed_analysis.set(false);
                             banner.set_revealed(false);
                             let plain = word_view.show_senses(&senses, &notebook, &overlay);
                             current_primary_copy.replace(Some(("已复制释义", plain)));
                         }
                         Ok(ReadingResult::Passage(analysis)) => {
+                            had_failed_analysis.set(false);
                             banner.set_revealed(false);
                             passage_view.show_result(
                                 &analysis,
@@ -1725,6 +1964,7 @@ pub fn run(
                                 .replace(Some(("已复制译文", analysis.translation)));
                         }
                         Err(failure) => {
+                            had_failed_analysis.set(true);
                             current_primary_copy.borrow_mut().take();
                             let mode = last_request
                                 .borrow()
@@ -1744,8 +1984,23 @@ pub fn run(
                 }
             }
         });
-        // Startup intentionally leaves the result window hidden until
-        // the first explicit selection trigger.
+
+        // Default resident startup (`seltrans` / login autostart) keeps the
+        // window hidden until the first explicit selection trigger. Explicit
+        // launcher (`--open`) or `settings` presents the window immediately.
+        match startup_mode {
+            StartupMode::Hidden => {}
+            StartupMode::PresentWindow => {
+                if !provider_handle.is_ready() {
+                    open_settings();
+                }
+                window.present();
+            }
+            StartupMode::OpenSettings => {
+                open_settings();
+                window.present();
+            }
+        }
     });
     // main() has already parsed the CLI. GApplication treats a trailing
     // "run" argument as a file to open.
@@ -1811,12 +2066,52 @@ fn load_app_css() {
     }
 }
 
-fn build_empty_status_page() -> adw::StatusPage {
+fn build_empty_status_page(
+    provider_handle: &ProviderHandle,
+) -> (adw::StatusPage, gtk::Button, Rc<dyn Fn()>) {
     let empty = adw::StatusPage::builder()
         .icon_name("edit-find-symbolic")
         .title("等待选取英文")
         .description("在阅读的应用中选中英文单词或段落，按 Alt+Q 即可分析。")
         .build();
+
+    let outer = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .build();
+
+    // Live AI service onboarding / status card at the top of the welcome page.
+    let setup_card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Horizontal)
+        .spacing(12)
+        .valign(gtk::Align::Center)
+        .build();
+    setup_card.add_css_class("card");
+    setup_card.add_css_class("guide-card");
+
+    let setup_icon = gtk::Image::from_icon_name("emblem-system-symbolic");
+    setup_card.append(&setup_icon);
+
+    let setup_text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    setup_text.set_hexpand(true);
+    let setup_title = gtk::Label::new(None);
+    setup_title.set_xalign(0.0);
+    setup_title.add_css_class("heading");
+    setup_text.append(&setup_title);
+
+    let setup_subtitle = gtk::Label::new(None);
+    setup_subtitle.set_xalign(0.0);
+    setup_subtitle.set_wrap(true);
+    setup_subtitle.add_css_class("caption");
+    setup_subtitle.add_css_class("dim-label");
+    setup_text.append(&setup_subtitle);
+    setup_card.append(&setup_text);
+
+    let setup_button = gtk::Button::with_label("配置 AI 服务");
+    setup_button.set_valign(gtk::Align::Center);
+    setup_card.append(&setup_button);
+
+    outer.append(&setup_card);
 
     let guide = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -1873,13 +2168,13 @@ fn build_empty_status_page() -> adw::StatusPage {
 
     let shortcuts = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
-        .spacing(12)
+        .spacing(10)
         .halign(gtk::Align::Center)
         .build();
     for (keys, action) in [
         ("Alt+Q", "触发分析"),
         ("Ctrl+B", "单词本"),
-        ("Ctrl+C", "复制结果"),
+        ("Ctrl+,", "服务设置"),
         ("Esc", "返回/隐藏"),
     ] {
         let pair = gtk::Box::builder()
@@ -1897,13 +2192,52 @@ fn build_empty_status_page() -> adw::StatusPage {
         shortcuts.append(&pair);
     }
     guide.append(&shortcuts);
+    outer.append(&guide);
 
     let clamp = adw::Clamp::builder()
         .maximum_size(480)
-        .child(&guide)
+        .child(&outer)
         .build();
     empty.set_child(Some(&clamp));
-    empty
+
+    let refresh_status: Rc<dyn Fn()> = Rc::new({
+        let provider_handle = provider_handle.clone();
+        let setup_icon = setup_icon.clone();
+        let setup_title = setup_title.clone();
+        let setup_subtitle = setup_subtitle.clone();
+        let setup_button = setup_button.clone();
+        let setup_card = setup_card.clone();
+        move || {
+            if provider_handle.is_ready() {
+                setup_card.remove_css_class("translation-card");
+                setup_icon.set_icon_name(Some("emblem-ok-symbolic"));
+                setup_icon.remove_css_class("warning");
+                setup_icon.add_css_class("success");
+                setup_title.set_text("AI 翻译服务已就绪");
+                let summary = provider_handle
+                    .summary_line()
+                    .unwrap_or_else(|| "已配置".to_owned());
+                setup_subtitle.set_text(&summary);
+                setup_button.set_label("修改设置");
+                setup_button.remove_css_class("suggested-action");
+                setup_button.add_css_class("flat");
+            } else {
+                setup_card.add_css_class("translation-card");
+                setup_icon.set_icon_name(Some("dialog-warning-symbolic"));
+                setup_icon.remove_css_class("success");
+                setup_icon.add_css_class("warning");
+                setup_title.set_text("首次使用：配置 AI 服务与密钥");
+                setup_subtitle.set_text(
+                    "选择服务预设并粘贴 API Key，自动创建 ~/.config/seltrans/config.toml",
+                );
+                setup_button.set_label("立即配置");
+                setup_button.remove_css_class("flat");
+                setup_button.add_css_class("suggested-action");
+            }
+        }
+    });
+
+    (empty, setup_button, refresh_status)
 }
 
 /// Edge-to-edge scrolling with the clamped reading column inside so scrollbars
