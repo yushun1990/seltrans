@@ -28,11 +28,21 @@ Seltrans is built for people who want to read the original English, not simply r
 
 ## Quick start
 
-Seltrans currently provides a source build and a script for building a Fedora RPM locally. Prebuilt release packages and COPR distribution are planned; the following instructions do not require them.
+### 1. Install
 
-### 1. Build and install
+#### Option A: Prebuilt Fedora RPM (Recommended on Fedora 44 `x86_64`)
 
-On Fedora, install the build dependencies and clone the repository:
+Install the prebuilt RPM directly from [GitHub Releases](https://github.com/yushun1990/seltrans/releases/tag/v0.1.0) with DNF (pulls `wl-clipboard`, `gtk4`, `libadwaita`, and recommended speech helpers `pipewire-utils` and `espeak-ng`):
+
+```bash
+sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.0/seltrans-0.1.0-1.fc44.x86_64.rpm
+```
+
+A portable Linux binary archive (`seltrans-0.1.0-x86_64-unknown-linux-gnu.tar.gz`) and `SHA256SUMS` are also attached to the release (requires `glibc >= 2.39`, `gtk4`, `libadwaita`, and `wl-clipboard`).
+
+#### Option B: Build from source or build a local RPM (other Fedora versions / architectures)
+
+On Fedora, install the build dependencies, clone the repository, and build a local RPM:
 
 ```bash
 sudo dnf install git rust cargo gcc gtk4-devel libadwaita-devel wl-clipboard pipewire-utils espeak-ng pkgconf-pkg-config rpm-build desktop-file-utils python3
@@ -43,7 +53,7 @@ cd seltrans
 sudo dnf install ./target/rpm/RPMS/$(uname -m)/seltrans-*.rpm
 ```
 
-Alternatively, build without installing an RPM:
+Alternatively, build binaries without installing an RPM:
 
 ```bash
 cargo build --release --locked
@@ -55,12 +65,14 @@ This produces `target/release/seltrans` and `target/release/seltrans-trigger`.
 
 Seltrans uses an OpenAI-compatible chat-completions API for translation and language analysis. You supply the endpoint, model, and credentials; your provider may charge for usage.
 
-From the repository root, create the configuration if you do not already have one:
+Create your configuration if you do not already have one:
 
 ```bash
 mkdir -p ~/.config/seltrans
-cp -n docs/config.example.toml ~/.config/seltrans/config.toml
+cp -n /usr/share/doc/seltrans/config.example.toml ~/.config/seltrans/config.toml
 ```
+
+> If you extracted the `.tar.gz` archive or built from source without installing the RPM, copy `config.example.toml` (or `docs/config.example.toml`) instead.
 
 Edit `~/.config/seltrans/config.toml`. For example, a DeepSeek-compatible configuration is:
 
@@ -100,13 +112,13 @@ Select some English text in your browser, press `Alt+Q`, and try saving a vocabu
 
 ### 4. Optional: start at login
 
-From the repository root:
+For an RPM installation:
 
 ```bash
-python3 scripts/install-autostart.py
+python3 /usr/share/seltrans/install-autostart.py
 ```
 
-For an RPM installation without a source checkout, use `/usr/share/seltrans/install-autostart.py` with `python3` instead. If your API key is supplied by a launcher script, pass `--launcher /absolute/path/to/launcher` so the resident process receives the credentials at graphical login. Use `--disable` to remove the autostart entry.
+For a source checkout or extracted binary archive, run `python3 scripts/install-autostart.py` instead. If your API key is supplied by a launcher script, pass `--launcher /absolute/path/to/launcher` so the resident process receives the credentials at graphical login. Use `--disable` to remove the autostart entry.
 
 See [desktop setup and troubleshooting](docs/M1.md) and the [provider configuration example](docs/config.example.toml). If a lookup fails, check that the resident is running, the selected application supports primary selection, and the configured provider credentials and model are valid.
 
@@ -193,7 +205,7 @@ The reading-to-notebook workflow is implemented. The project is still in early d
 
 Next priorities:
 
-- Easier installation and first-run configuration for Fedora users, including prebuilt RPMs and planned COPR distribution.
+- Streamlined first-run configuration for Fedora users and planned COPR repository distribution.
 - FSRS-based spaced repetition for words and expressions saved from real reading.
 - A personal difficulty model that progressively adapts vocabulary selection to what the learner already knows.
 - Continued improvement of pronunciation, desktop compatibility, and responsiveness.
@@ -209,3 +221,7 @@ If you regularly read English technical content on Linux, your experience is esp
 [Report a bug or suggest an improvement](https://github.com/yushun1990/seltrans/issues). Include your Fedora version, desktop/session type, installation method, and reproduction steps where relevant. Redact API keys, private text, and other sensitive information.
 
 If Seltrans helps you read and learn, consider starring the repository.
+
+## License
+
+Seltrans is released under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and licensing details covering bundled `ipa-dict` / `CMUdict` pronunciation data and third-party dependencies.

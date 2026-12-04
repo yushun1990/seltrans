@@ -216,8 +216,8 @@ discover seltrans -> install without a compiler -> configure -> first successful
 
 Tasks:
 
-- [ ] Choose a project license and add LICENSE; audit attribution and redistribution terms for bundled dependencies, IPA data, and other distributed assets.
-- [ ] Publish a tagged v0.1.0 GitHub Release with release notes, prebuilt Fedora RPMs for verified architectures, and checksums.
+- [x] Choose a project license and add LICENSE; audit attribution and redistribution terms for bundled dependencies, IPA data, and other distributed assets.
+- [x] Publish a tagged v0.1.0 GitHub Release with release notes, prebuilt Fedora RPMs for verified architectures (`fc44` `x86_64` RPM + Linux `x86_64` tarball), and checksums (`SHA256SUMS`).
 - [ ] Automate release builds and validate packages on clean supported Fedora installations; document supported Fedora versions and architectures rather than promising untested compatibility.
 - [ ] Set up a Fedora COPR repository for DNF installation and updates; verify actual install/upgrade instructions before publishing them.
 - [ ] Simplify first-run provider setup: guide users through endpoint, model, credentials and connection testing; explain that users supply their own provider and may incur API costs. Keep secrets in environment variables or an OS secret store, not plaintext configuration or the learning database.
