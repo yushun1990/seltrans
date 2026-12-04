@@ -6,6 +6,7 @@ use seltrans_core::ipc::{self, Invocation};
 use seltrans_core::notebook::{LearningRepository, SqliteLearningRepository};
 
 mod highlight;
+mod logos;
 mod notebook_ui;
 mod settings_ui;
 mod speech;
