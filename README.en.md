@@ -32,13 +32,13 @@ Seltrans is built for people who want to read the original English, not simply r
 
 #### Option A: Prebuilt Fedora RPM (Recommended on Fedora 44 `x86_64`)
 
-Install the prebuilt RPM directly from [GitHub Releases](https://github.com/yushun1990/seltrans/releases/tag/v0.1.0) with DNF (pulls `wl-clipboard`, `gtk4`, `libadwaita`, and recommended speech helpers `pipewire-utils` and `espeak-ng`):
+Install the prebuilt RPM directly from [GitHub Releases](https://github.com/yushun1990/seltrans/releases/latest) with DNF (pulls `wl-clipboard`, `gtk4`, `libadwaita`, and recommended keyring & speech helpers `libsecret`, `pipewire-utils`, and `espeak-ng`):
 
 ```bash
-sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.0/seltrans-0.1.0-1.fc44.x86_64.rpm
+sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.1/seltrans-0.1.1-1.fc44.x86_64.rpm
 ```
 
-A portable Linux binary archive (`seltrans-0.1.0-x86_64-unknown-linux-gnu.tar.gz`) and `SHA256SUMS` are also attached to the release (requires `glibc >= 2.39`, `gtk4`, `libadwaita`, and `wl-clipboard`).
+A portable Linux binary archive (`seltrans-0.1.1-x86_64-unknown-linux-gnu.tar.gz`) and `SHA256SUMS` are also attached to the release (requires `glibc >= 2.39`, `gtk4`, `libadwaita`, and `wl-clipboard`).
 
 #### Option B: Build from source or build a local RPM (other Fedora versions / architectures)
 
