@@ -13,7 +13,7 @@ use adw::{gio, glib, gtk};
 
 use crate::highlight::render_highlighted_passage;
 use crate::notebook_ui::{NotebookHandle, NotebookView, save_toggle_button};
-use crate::settings_ui::{ProviderHandle, SettingsView};
+use crate::settings_ui::{ProviderHandle, SettingsView, matches_accelerator};
 use crate::speech::SpeechPlayer;
 
 pub const APP_ID: &str = "io.github.yushun1990.seltrans";
@@ -354,6 +354,33 @@ button.context-toggle:hover {
     font-family: monospace;
     font-size: 82%;
     font-weight: 600;
+}
+button.provider-tile {
+    border-radius: 12px;
+    padding: 8px 6px;
+    background-color: alpha(@window_fg_color, 0.04);
+    border: 1.5px solid alpha(@window_fg_color, 0.10);
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+button.provider-tile:hover {
+    background-color: alpha(@window_fg_color, 0.08);
+    border-color: alpha(@window_fg_color, 0.22);
+}
+button.provider-tile-selected {
+    background-color: alpha(@accent_color, 0.13);
+    border-color: alpha(@accent_color, 0.72);
+}
+.provider-tile-label {
+    font-weight: 600;
+}
+button.shortcut-recorder-btn {
+    border-radius: 8px;
+    padding: 4px 8px;
+    min-height: 30px;
+}
+button.recording-active {
+    background-color: alpha(@accent_color, 0.14);
+    border: 1px solid alpha(@accent_color, 0.45);
 }
 ";
 
@@ -1401,7 +1428,7 @@ pub fn run(
         app.set_accels_for_action("app.quit", &["<Control>q"]);
 
         let menu = gio::Menu::new();
-        menu.append(Some("AI 服务设置…"), Some("win.open-settings"));
+        menu.append(Some("设置…"), Some("win.open-settings"));
         menu.append(Some("打开单词本"), Some("win.toggle-notebook"));
         menu.append(Some("隐藏窗口"), Some("window.close"));
         menu.append(Some("退出 Seltrans"), Some("app.quit"));
@@ -1415,7 +1442,7 @@ pub fn run(
         let settings_button = gtk::Button::from_icon_name("emblem-system-symbolic");
         settings_button.add_css_class("flat");
         settings_button.add_css_class("notebook-nav-btn");
-        settings_button.set_tooltip_text(Some("AI 服务与 API Key 设置 (Ctrl+,)"));
+        settings_button.set_tooltip_text(Some("设置：API 请求与快捷键 (Ctrl+,)"));
         header.pack_end(&settings_button);
 
         // Notebook navigation button with live saved-item count.
@@ -1453,7 +1480,7 @@ pub fn run(
 
         let (empty_page, empty_setup_btn, refresh_empty_status) =
             build_empty_status_page(&provider_handle);
-        provider_handle.set_on_change(refresh_empty_status.clone());
+        provider_handle.add_on_change(refresh_empty_status.clone());
         refresh_empty_status();
 
         // Top-level view stack: guide, passage mode, word mode, notebook, or settings.
@@ -1524,7 +1551,7 @@ pub fn run(
                         settings_button.remove_css_class("active-nav");
                     }
                     "settings" => {
-                        window_title.set_title("AI 服务设置");
+                        window_title.set_title("设置");
                         mode_badge.set_visible(false);
                         back_button.set_visible(true);
                         notebook_button.remove_css_class("active-nav");
@@ -1638,34 +1665,43 @@ pub fn run(
             }
         });
 
-        let on_settings_saved: Rc<dyn Fn()> = Rc::new({
+        let on_provider_saved: Rc<dyn Fn()> = Rc::new({
             let return_to_reading = return_to_reading.clone();
             let had_failed_analysis = had_failed_analysis.clone();
             let trigger_retry = trigger_retry.clone();
             move || {
-                return_to_reading();
                 if had_failed_analysis.get() {
+                    return_to_reading();
                     trigger_retry();
                 }
             }
         });
 
-        let settings_view =
-            SettingsView::new(provider_handle.clone(), overlay.clone(), on_settings_saved);
+        let settings_view = SettingsView::new(
+            &window,
+            provider_handle.clone(),
+            overlay.clone(),
+            on_provider_saved,
+        );
         main_stack.add_named(&settings_view.root, Some("settings"));
 
         let open_settings: Rc<dyn Fn()> = Rc::new({
             let main_stack = main_stack.clone();
             let settings_view = settings_view.clone();
-            let provider_handle = provider_handle.clone();
             let sync_header_chrome = sync_header_chrome.clone();
             move || {
                 settings_view.populate_from_current();
                 main_stack.set_visible_child_name("settings");
                 sync_header_chrome();
-                if !provider_handle.is_ready() {
-                    settings_view.focus_api_key();
-                }
+            }
+        });
+
+        let open_provider_onboarding: Rc<dyn Fn()> = Rc::new({
+            let open_settings = open_settings.clone();
+            let settings_view = settings_view.clone();
+            move || {
+                open_settings();
+                settings_view.open_provider_modal();
             }
         });
 
@@ -1673,8 +1709,10 @@ pub fn run(
             let main_stack = main_stack.clone();
             let open_settings = open_settings.clone();
             let return_to_reading = return_to_reading.clone();
+            let settings_view = settings_view.clone();
             move || {
                 if main_stack.visible_child_name().as_deref() == Some("settings") {
+                    settings_view.cancel_recording();
                     return_to_reading();
                 } else {
                     open_settings();
@@ -1706,7 +1744,18 @@ pub fn run(
             }
         });
         app.add_action(&open_settings_app_action);
-        app.set_accels_for_action("win.open-settings", &["<Control>comma"]);
+
+        let sync_action_accels: Rc<dyn Fn()> = Rc::new({
+            let app = app.clone();
+            let provider_handle = provider_handle.clone();
+            move || {
+                let sc = provider_handle.shortcuts();
+                app.set_accels_for_action("win.open-settings", &[&sc.open_settings]);
+                app.set_accels_for_action("win.toggle-notebook", &[&sc.toggle_notebook]);
+            }
+        });
+        provider_handle.add_on_change(sync_action_accels.clone());
+        sync_action_accels();
 
         *activate_handler.borrow_mut() = Some(Rc::new({
             let window = window.clone();
@@ -1725,19 +1774,35 @@ pub fn run(
 
         notebook_button.connect_clicked({
             let toggle_notebook = toggle_notebook.clone();
-            move |_| toggle_notebook()
+            let settings_view = settings_view.clone();
+            move |_| {
+                settings_view.cancel_recording();
+                toggle_notebook();
+            }
         });
         settings_button.connect_clicked({
             let toggle_settings = toggle_settings.clone();
             move |_| toggle_settings()
         });
         empty_setup_btn.connect_clicked({
+            let provider_handle = provider_handle.clone();
             let open_settings = open_settings.clone();
-            move |_| open_settings()
+            let open_provider_onboarding = open_provider_onboarding.clone();
+            move |_| {
+                if provider_handle.is_ready() {
+                    open_settings();
+                } else {
+                    open_provider_onboarding();
+                }
+            }
         });
         back_button.connect_clicked({
             let return_to_reading = return_to_reading.clone();
-            move |_| return_to_reading()
+            let settings_view = settings_view.clone();
+            move |_| {
+                settings_view.cancel_recording();
+                return_to_reading();
+            }
         });
 
         passage_view.error_card.retry_button.connect_clicked({
@@ -1749,22 +1814,20 @@ pub fn run(
             move |_| trigger_retry()
         });
         passage_view.error_card.settings_button.connect_clicked({
-            let open_settings = open_settings.clone();
-            move |_| open_settings()
+            let open_provider_onboarding = open_provider_onboarding.clone();
+            move |_| open_provider_onboarding()
         });
         word_view.error_card.settings_button.connect_clicked({
-            let open_settings = open_settings.clone();
-            move |_| open_settings()
+            let open_provider_onboarding = open_provider_onboarding.clone();
+            move |_| open_provider_onboarding()
         });
 
         // Keyboard controller:
+        // - Active shortcut recorder captures next combination first
         // - Esc: return from Notebook/Settings to Reading page, else hide window
-        // - Ctrl+,: open/close AI Provider Settings
-        // - Ctrl+B: toggle Notebook view
+        // - Customizable window shortcuts (`[shortcuts]` in config.toml)
         // - Ctrl+F: focus Notebook search entry
-        // - Ctrl+S: toggle Save in Word mode
         // - Ctrl+C: copy highlighted text or primary result
-        // - Ctrl+R: retry analysis
         let key_controller = gtk::EventControllerKey::new();
         key_controller.set_propagation_phase(gtk::PropagationPhase::Capture);
         let window_for_keys = window.downgrade();
@@ -1773,6 +1836,8 @@ pub fn run(
             let return_to_reading = return_to_reading.clone();
             let toggle_notebook = toggle_notebook.clone();
             let toggle_settings = toggle_settings.clone();
+            let settings_view = settings_view.clone();
+            let provider_handle = provider_handle.clone();
             let notebook_view = notebook_view.clone();
             let word_view = word_view.clone();
             let overlay = overlay.clone();
@@ -1781,35 +1846,54 @@ pub fn run(
             move |_, key, _, modifiers| {
                 let current_page = main_stack.visible_child_name();
                 let current_name = current_page.as_deref();
+                if current_name == Some("settings")
+                    && settings_view.handle_recording_key(key, modifiers)
+                {
+                    return glib::Propagation::Stop;
+                }
                 if key == gtk::gdk::Key::Escape {
                     if matches!(current_name, Some("notebook" | "settings")) {
+                        settings_view.cancel_recording();
                         return_to_reading();
                     } else if let Some(window) = window_for_keys.upgrade() {
                         window.hide();
                     }
                     return glib::Propagation::Stop;
                 }
+
+                let sc = provider_handle.shortcuts();
+                if matches_accelerator(key, modifiers, &sc.open_settings) {
+                    toggle_settings();
+                    return glib::Propagation::Stop;
+                }
+                if matches_accelerator(key, modifiers, &sc.toggle_notebook) {
+                    settings_view.cancel_recording();
+                    toggle_notebook();
+                    return glib::Propagation::Stop;
+                }
+                if current_name == Some("word")
+                    && matches_accelerator(key, modifiers, &sc.save_word)
+                {
+                    word_view.trigger_save();
+                    return glib::Propagation::Stop;
+                }
+                if !matches!(current_name, Some("notebook" | "settings"))
+                    && matches_accelerator(key, modifiers, &sc.retry_analysis)
+                {
+                    trigger_retry();
+                    return glib::Propagation::Stop;
+                }
+
                 let ctrl_only = modifiers.contains(gtk::gdk::ModifierType::CONTROL_MASK)
                     && !modifiers.contains(gtk::gdk::ModifierType::ALT_MASK)
-                    && !modifiers.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+                    && !modifiers.contains(gtk::gdk::ModifierType::SHIFT_MASK)
+                    && !modifiers.contains(gtk::gdk::ModifierType::SUPER_MASK);
                 if !ctrl_only {
                     return glib::Propagation::Proceed;
                 }
                 match key {
-                    gtk::gdk::Key::comma => {
-                        toggle_settings();
-                        return glib::Propagation::Stop;
-                    }
-                    gtk::gdk::Key::b | gtk::gdk::Key::B => {
-                        toggle_notebook();
-                        return glib::Propagation::Stop;
-                    }
                     gtk::gdk::Key::f | gtk::gdk::Key::F if current_name == Some("notebook") => {
                         notebook_view.focus_search();
-                        return glib::Propagation::Stop;
-                    }
-                    gtk::gdk::Key::s | gtk::gdk::Key::S if current_name == Some("word") => {
-                        word_view.trigger_save();
                         return glib::Propagation::Stop;
                     }
                     gtk::gdk::Key::c | gtk::gdk::Key::C
@@ -1826,12 +1910,6 @@ pub fn run(
                             show_toast(&overlay, toast_title);
                             return glib::Propagation::Stop;
                         }
-                    }
-                    gtk::gdk::Key::r | gtk::gdk::Key::R
-                        if !matches!(current_name, Some("notebook" | "settings")) =>
-                    {
-                        trigger_retry();
-                        return glib::Propagation::Stop;
                     }
                     _ => {}
                 }
