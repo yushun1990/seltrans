@@ -1,3 +1,5 @@
+<img src="docs/assets/logo.svg" width="88" height="88" alt="Seltrans logo" />
+
 # Seltrans
 
 **让每一次英文阅读，都成为一次英语学习。**
@@ -37,10 +39,10 @@ Seltrans 希望在解决当下阅读障碍的同时，让每一次查阅都能�
 可直接通过 DNF 安装 [GitHub Releases](https://github.com/yushun1990/seltrans/releases/latest) 中的预编译 RPM 包（会自动拉取 `wl-clipboard`、`gtk4`、`libadwaita` 等运行时依赖，以及推荐的密钥环与朗读依赖 `libsecret`、`pipewire-utils`、`espeak-ng`）：
 
 ```bash
-sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.1/seltrans-0.1.1-1.fc44.x86_64.rpm
+sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.2/seltrans-0.1.2-1.fc44.x86_64.rpm
 ```
 
-Releases 页面同时提供便携二进制包 `seltrans-0.1.1-x86_64-unknown-linux-gnu.tar.gz` 与校验文件 `SHA256SUMS`（需 `glibc >= 2.39`、`gtk4`、`libadwaita`、`wl-clipboard`）。
+Releases 页面同时提供便携二进制包 `seltrans-0.1.2-x86_64-unknown-linux-gnu.tar.gz` 与校验文件 `SHA256SUMS`（需 `glibc >= 2.39`、`gtk4`、`libadwaita`、`wl-clipboard`）。
 
 #### 方式二：从源码构建或本地打包 RPM（其他 Fedora 版本 / 架构）
 
