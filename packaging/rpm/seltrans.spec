@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           seltrans
-Version:        %{?seltrans_version}%{!?seltrans_version:0.1.1}
+Version:        %{?seltrans_version}%{!?seltrans_version:0.1.2}
 Release:        %{?seltrans_release}%{!?seltrans_release:1}%{?dist}
 Summary:        Context-aware English reading and learning assistant for Linux
 
@@ -9,6 +9,7 @@ License:        MIT AND BSD-2-Clause AND Apache-2.0 AND ISC AND CDLA-Permissive-
 URL:            https://github.com/yushun1990/seltrans
 Source0:        %{name}-%{version}.tar.gz
 
+Requires:       hicolor-icon-theme
 Requires:       wl-clipboard
 Recommends:     libsecret
 Recommends:     pipewire-utils
@@ -33,6 +34,14 @@ install -Dpm 0755 bin/seltrans %{buildroot}%{_bindir}/seltrans
 install -Dpm 0755 bin/seltrans-trigger %{buildroot}%{_bindir}/seltrans-trigger
 install -Dpm 0644 share/applications/io.github.yushun1990.seltrans.desktop \
     %{buildroot}%{_datadir}/applications/io.github.yushun1990.seltrans.desktop
+install -Dpm 0644 share/icons/hicolor/scalable/apps/io.github.yushun1990.seltrans.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/io.github.yushun1990.seltrans.svg
+install -Dpm 0644 share/icons/hicolor/symbolic/apps/io.github.yushun1990.seltrans-symbolic.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps/io.github.yushun1990.seltrans-symbolic.svg
+for sz in 48x48 128x128 256x256; do
+    install -Dpm 0644 "share/icons/hicolor/${sz}/apps/io.github.yushun1990.seltrans.png" \
+        "%{buildroot}%{_datadir}/icons/hicolor/${sz}/apps/io.github.yushun1990.seltrans.png"
+done
 install -Dpm 0755 share/seltrans/install-autostart.py \
     %{buildroot}%{_datadir}/seltrans/install-autostart.py
 
@@ -62,10 +71,19 @@ install -pm 0644 licenses/ipa-dict-LICENSE-CMUdict %{buildroot}%{_licensedir}/%{
 %{_bindir}/seltrans
 %{_bindir}/seltrans-trigger
 %{_datadir}/applications/io.github.yushun1990.seltrans.desktop
+%{_datadir}/icons/hicolor/scalable/apps/io.github.yushun1990.seltrans.svg
+%{_datadir}/icons/hicolor/symbolic/apps/io.github.yushun1990.seltrans-symbolic.svg
+%{_datadir}/icons/hicolor/48x48/apps/io.github.yushun1990.seltrans.png
+%{_datadir}/icons/hicolor/128x128/apps/io.github.yushun1990.seltrans.png
+%{_datadir}/icons/hicolor/256x256/apps/io.github.yushun1990.seltrans.png
 %dir %{_datadir}/seltrans
 %{_datadir}/seltrans/install-autostart.py
 
 %changelog
+* Mon Dec 07 2026 yushun <yushun1990@users.noreply.github.com> - 0.1.2-1
+- Add official Freedesktop hicolor brand icons (scalable SVG, symbolic SVG, and 48/128/256 PNGs) with obsidian superellipse and ascending folio design
+- Integrate brand icon into desktop launcher, login autostart helper, GTK window/welcome page (with Cairo vector fallback), and About dialog
+
 * Fri Dec 04 2026 yushun <yushun1990@users.noreply.github.com> - 0.1.1-1
 - Add two-section Settings page (API configuration + interactive shortcut recorder)
 - Add provider brand-logo modal dialog with automatic URL/model presets, GNOME Keyring API key storage, and live connection test

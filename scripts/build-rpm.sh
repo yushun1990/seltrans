@@ -60,6 +60,7 @@ rm -rf "$TOPDIR/stage" "$TOPDIR/BUILD" "$TOPDIR/BUILDROOT" "$TOPDIR/RPMS" "$TOPD
 mkdir -p "$TOPDIR"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS,tmp} \
          "$STAGE_DIR/bin" \
          "$STAGE_DIR/share/applications" \
+         "$STAGE_DIR/share/icons" \
          "$STAGE_DIR/share/seltrans" \
          "$STAGE_DIR/doc" \
          "$STAGE_DIR/licenses"
@@ -68,6 +69,7 @@ cp "$ROOT_DIR/target/release/seltrans" "$STAGE_DIR/bin/seltrans"
 cp "$ROOT_DIR/target/release/seltrans-trigger" "$STAGE_DIR/bin/seltrans-trigger"
 cp "$ROOT_DIR/packaging/desktop/io.github.yushun1990.seltrans.desktop" \
    "$STAGE_DIR/share/applications/io.github.yushun1990.seltrans.desktop"
+cp -r "$ROOT_DIR/packaging/icons/hicolor" "$STAGE_DIR/share/icons/hicolor"
 cp "$ROOT_DIR/scripts/install-autostart.py" "$STAGE_DIR/share/seltrans/install-autostart.py"
 cp "$ROOT_DIR/README.md" "$STAGE_DIR/doc/README.md"
 cp "$ROOT_DIR/README.en.md" "$STAGE_DIR/doc/README.en.md"

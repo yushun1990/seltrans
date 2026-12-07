@@ -4,6 +4,7 @@
 //! newer invocation.
 
 use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -12,6 +13,7 @@ use adw::prelude::*;
 use adw::{gio, glib, gtk};
 
 use crate::highlight::render_highlighted_passage;
+use crate::logos::seltrans_logo_texture;
 use crate::notebook_ui::{NotebookHandle, NotebookView, save_toggle_button};
 use crate::settings_ui::{ProviderHandle, SettingsView, matches_accelerator};
 use crate::speech::SpeechPlayer;
@@ -1353,11 +1355,13 @@ pub fn run(
             return;
         }
         let receiver = receiver.clone();
+        register_app_icons();
         load_app_css();
 
         let window = adw::ApplicationWindow::builder()
             .application(app)
             .title("Seltrans")
+            .icon_name(APP_ID)
             .default_width(760)
             .default_height(640)
             .width_request(420)
@@ -1431,6 +1435,7 @@ pub fn run(
         menu.append(Some("设置…"), Some("win.open-settings"));
         menu.append(Some("打开单词本"), Some("win.toggle-notebook"));
         menu.append(Some("隐藏窗口"), Some("window.close"));
+        menu.append(Some("关于 Seltrans"), Some("win.about"));
         menu.append(Some("退出 Seltrans"), Some("app.quit"));
         let menu_button = gtk::MenuButton::builder()
             .icon_name("open-menu-symbolic")
@@ -1733,6 +1738,13 @@ pub fn run(
             move |_, _| open_settings()
         });
         window.add_action(&open_settings_win_action);
+
+        let about_action = gio::SimpleAction::new("about", None);
+        about_action.connect_activate({
+            let window = window.clone();
+            move |_, _| show_about_window(&window)
+        });
+        window.add_action(&about_action);
 
         let open_settings_app_action = gio::SimpleAction::new("open-settings", None);
         open_settings_app_action.connect_activate({
@@ -2130,6 +2142,49 @@ fn spawn_analysis(
     });
 }
 
+fn register_app_icons() {
+    if let Some(display) = gtk::gdk::Display::default() {
+        let icon_theme = gtk::IconTheme::for_display(&display);
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Ok(exe) = std::env::current_exe()
+            && let Some(exe_dir) = exe.parent()
+        {
+            candidates.push(exe_dir.join("../share/icons"));
+            candidates.push(exe_dir.join("../../packaging/icons"));
+            candidates.push(exe_dir.join("../../../packaging/icons"));
+        }
+        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/icons"));
+
+        let mut registered: Vec<PathBuf> = Vec::new();
+        for dir in candidates {
+            if dir.join("hicolor").is_dir() {
+                let canonical = dir.canonicalize().unwrap_or(dir);
+                if !registered.contains(&canonical) {
+                    icon_theme.add_search_path(&canonical);
+                    registered.push(canonical);
+                }
+            }
+        }
+    }
+    gtk::Window::set_default_icon_name(APP_ID);
+}
+
+fn show_about_window(parent: &adw::ApplicationWindow) {
+    let about = adw::AboutWindow::builder()
+        .transient_for(parent)
+        .modal(true)
+        .application_name("Seltrans")
+        .application_icon(APP_ID)
+        .developer_name("Seltrans Contributors")
+        .version(env!("CARGO_PKG_VERSION"))
+        .website("https://github.com/yushun1990/seltrans")
+        .issue_url("https://github.com/yushun1990/seltrans/issues")
+        .license_type(gtk::License::MitX11)
+        .comments("面向 Linux 桌面的上下文感知英文阅读与学习助手")
+        .build();
+    about.present();
+}
+
 fn load_app_css() {
     let provider = gtk::CssProvider::new();
     // load_from_string needs the v4_12 gtk feature; without it the
@@ -2148,10 +2203,18 @@ fn build_empty_status_page(
     provider_handle: &ProviderHandle,
 ) -> (adw::StatusPage, gtk::Button, Rc<dyn Fn()>) {
     let empty = adw::StatusPage::builder()
-        .icon_name("edit-find-symbolic")
         .title("等待选取英文")
         .description("在阅读的应用中选中英文单词或段落，按 Alt+Q 即可分析。")
         .build();
+    let has_theme_icon = gtk::gdk::Display::default()
+        .is_some_and(|display| gtk::IconTheme::for_display(&display).has_icon(APP_ID));
+    if has_theme_icon {
+        empty.set_icon_name(Some(APP_ID));
+    } else if let Some(texture) = seltrans_logo_texture(256) {
+        empty.set_paintable(Some(&texture));
+    } else {
+        empty.set_icon_name(Some("accessories-dictionary-symbolic"));
+    }
 
     let outer = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
