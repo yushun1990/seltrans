@@ -21,6 +21,7 @@ TARBALL_NAME="${ARCHIVE_STEM}.tar.gz"
 rm -rf "$DIST_DIR"
 mkdir -p "$ARCHIVE_STAGE/bin" \
          "$ARCHIVE_STAGE/share/applications" \
+         "$ARCHIVE_STAGE/share/icons" \
          "$ARCHIVE_STAGE/scripts" \
          "$ARCHIVE_STAGE/licenses"
 
@@ -28,6 +29,7 @@ cp "$ROOT_DIR/target/release/seltrans" "$ARCHIVE_STAGE/bin/seltrans"
 cp "$ROOT_DIR/target/release/seltrans-trigger" "$ARCHIVE_STAGE/bin/seltrans-trigger"
 cp "$ROOT_DIR/packaging/desktop/io.github.yushun1990.seltrans.desktop" \
    "$ARCHIVE_STAGE/share/applications/io.github.yushun1990.seltrans.desktop"
+cp -r "$ROOT_DIR/packaging/icons/hicolor" "$ARCHIVE_STAGE/share/icons/hicolor"
 cp "$ROOT_DIR/scripts/install-autostart.py" "$ARCHIVE_STAGE/scripts/install-autostart.py"
 cp "$ROOT_DIR/docs/config.example.toml" "$ARCHIVE_STAGE/config.example.toml"
 cp "$ROOT_DIR/README.md" "$ARCHIVE_STAGE/README.md"

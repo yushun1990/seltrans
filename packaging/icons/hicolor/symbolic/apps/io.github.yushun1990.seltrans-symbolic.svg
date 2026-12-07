@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Left open book page -->
+  <path d="M 1.5 5.0 C 3.6 5.2, 5.4 6.1, 6.8 7.8 V 13.8 C 5.4 12.2, 3.6 11.4, 1.5 11.2 Z" fill="#2e3436"/>
+  <!-- Right stepped ascending knowledge leaves -->
+  <path d="M 12.2 2.2 C 10.4 3.0, 9.5 4.6, 9.0 7.0 V 12.2 C 9.8 10.5, 10.8 9.3, 12.2 8.6 Z" fill="#2e3436"/>
+  <path d="M 14.5 5.2 C 13.8 5.3, 13.4 5.5, 13.0 5.7 V 9.4 C 11.6 10.1, 10.4 11.3, 9.4 13.1 L 9.0 13.8 C 10.5 12.2, 12.3 11.4, 14.5 11.2 Z" fill="#2e3436"/>
+</svg>
