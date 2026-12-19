@@ -759,9 +759,11 @@ done
         .unwrap();
         let pcm = fs::read(dir.path().join("engine.pcm")).unwrap();
         assert!(pcm.len() > 4 * 24000 * 4);
-        let peak = pcm
-            .chunks_exact(4)
-            .map(|b| f32::from_ne_bytes(b.try_into().unwrap()).abs())
+        let (samples, trailing) = pcm.as_chunks::<4>();
+        assert!(trailing.is_empty());
+        let peak = samples
+            .iter()
+            .map(|&b| f32::from_ne_bytes(b).abs())
             .fold(0.0, f32::max);
         println!("Kokoro: {} samples, peak {peak}", pcm.len() / 4);
         assert!(peak > 0.01 && peak <= 1.0);
