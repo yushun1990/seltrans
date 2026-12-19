@@ -37,10 +37,10 @@ Seltrans is built for people who want to read the original English, not simply r
 Install the prebuilt RPM directly from [GitHub Releases](https://github.com/yushun1990/seltrans/releases/latest) with DNF (pulls `wl-clipboard`, `gtk4`, `libadwaita`, and recommended keyring & speech helpers `libsecret`, `pipewire-utils`, and `espeak-ng`):
 
 ```bash
-sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.3/seltrans-0.1.3-1.fc44.x86_64.rpm
+sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.4/seltrans-0.1.4-1.fc44.x86_64.rpm
 ```
 
-A portable Linux binary archive (`seltrans-0.1.3-x86_64-unknown-linux-gnu.tar.gz`) and `SHA256SUMS` are also attached to the release (requires `glibc >= 2.39`, `gtk4`, `libadwaita`, and `wl-clipboard`).
+A portable Linux binary archive (`seltrans-0.1.4-x86_64-unknown-linux-gnu.tar.gz`) and `SHA256SUMS` are also attached to the release (requires `glibc >= 2.39`, `gtk4`, `libadwaita`, and `wl-clipboard`).
 
 #### Option B: Build from source or build a local RPM (other Fedora versions / architectures)
 
@@ -137,7 +137,7 @@ See [desktop setup and troubleshooting](docs/M1.md) and the [provider configurat
 
 Select a sentence or paragraph to see a natural Chinese translation while keeping the original English in view. Blue highlights mark selected vocabulary; amber highlights mark useful expressions. The original and translation can collapse into a compact header as you scroll through the notes, leaving more room to focus on learning.
 
-Click **朗读** to hear the original passage or select a sentence within it first to hear just that sentence. Click **停止** to stop. The collapsed header and saved notebook contexts also offer playback. Source text uses the optional [Kokoro neural voice](docs/KOKORO.md) (`af_heart`, American English) when installed, otherwise local Piper or `espeak-ng`. The resident preloads the model at startup. Kokoro prepares the opening locally after a passage lookup and starts playback only on click. Recent phrases stay in memory for replay until the view is closed or replaced. Hover over the playback button to check the active engine. You can start listening while translation is pending.
+Click **朗读** to hear the original passage or select a sentence within it first to hear just that sentence. Click **停止** to stop. The collapsed header and saved notebook contexts also offer playback. Source text uses the optional [Kokoro neural voice](docs/KOKORO.md) (`af_heart`, American English) when installed, otherwise local Piper or `espeak-ng`. The resident preloads the model at startup. For faster first playback, [add ONNX Runtime to an existing Kokoro installation](docs/KOKORO.md#faster-playback-on-an-existing-installation). Kokoro prepares the opening locally after a passage lookup and starts playback only on click. Recent phrases stay in memory for replay until the view is closed or replaced. Hover over the playback button to check the active engine. You can start listening while translation is pending.
 
 ### 2. Selective vocabulary, not a word dump
 

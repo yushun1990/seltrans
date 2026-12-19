@@ -39,10 +39,10 @@ Seltrans 希望在解决当下阅读障碍的同时，让每一次查阅都能�
 可直接通过 DNF 安装 [GitHub Releases](https://github.com/yushun1990/seltrans/releases/latest) 中的预编译 RPM 包（会自动拉取 `wl-clipboard`、`gtk4`、`libadwaita` 等运行时依赖，以及推荐的密钥环与朗读依赖 `libsecret`、`pipewire-utils`、`espeak-ng`）：
 
 ```bash
-sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.3/seltrans-0.1.3-1.fc44.x86_64.rpm
+sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.4/seltrans-0.1.4-1.fc44.x86_64.rpm
 ```
 
-Releases 页面同时提供便携二进制包 `seltrans-0.1.3-x86_64-unknown-linux-gnu.tar.gz` 与校验文件 `SHA256SUMS`（需 `glibc >= 2.39`、`gtk4`、`libadwaita`、`wl-clipboard`）。
+Releases 页面同时提供便携二进制包 `seltrans-0.1.4-x86_64-unknown-linux-gnu.tar.gz` 与校验文件 `SHA256SUMS`（需 `glibc >= 2.39`、`gtk4`、`libadwaita`、`wl-clipboard`）。
 
 #### 方式二：从源码构建或本地打包 RPM（其他 Fedora 版本 / 架构）
 
@@ -141,7 +141,7 @@ python3 /usr/share/seltrans/install-autostart.py
 
 点击原文旁的 **朗读** 即可听整段英文。想只听一句，先在原文中选中这句话，再点 **朗读**。点击 **停止** 可随时中断，原文折叠后也能用顶部的喇叭按钮控制。单词本展开「阅读语境」后同样可以朗读。
 
-句子朗读在本机完成，无需等待翻译。安装 [Kokoro 本地语音](docs/KOKORO.md) 后，原文和阅读语境优先使用美式女声 `af_heart`。常驻程序启动时会预加载本地模型。选中段落并按下快捷键后，Kokoro 会在本地提前合成开头，点击后才播放。近期朗读的片段只在内存中保留，便于重播，隐藏窗口时清除。未安装时使用已配置的 Piper 或 `espeak-ng`。悬停在朗读按钮上可以查看当前引擎。
+句子朗读在本机完成，无需等待翻译。安装 [Kokoro 本地语音](docs/KOKORO.md) 后，原文和阅读语境优先使用美式女声 `af_heart`。常驻程序启动时会预加载本地模型。已有 Kokoro 的用户可按[加速说明](docs/KOKORO.md#faster-playback-on-an-existing-installation)安装 ONNX Runtime，缩短首次朗读的等待时间。选中段落并按下快捷键后，Kokoro 会在本地提前合成开头，点击后才播放。近期朗读的片段只在内存中保留，便于重播，隐藏窗口时清除。未安装时使用已配置的 Piper 或 `espeak-ng`。悬停在朗读按钮上可以查看当前引擎。
 
 ### 2. 重点词汇：只解释值得关注的词
 

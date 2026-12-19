@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           seltrans
-Version:        %{?seltrans_version}%{!?seltrans_version:0.1.3}
+Version:        %{?seltrans_version}%{!?seltrans_version:0.1.4}
 Release:        %{?seltrans_release}%{!?seltrans_release:1}%{?dist}
 Summary:        Context-aware English reading and learning assistant for Linux
 
@@ -83,6 +83,10 @@ install -Dpm 0644 doc/docs/KOKORO.md %{buildroot}%{_docdir}/%{name}/docs/KOKORO.
 %{_datadir}/seltrans/install-autostart.py
 
 %changelog
+* Sun Dec 20 2026 yushun <yushun1990@users.noreply.github.com> - 0.1.4-1
+- Reduce time to first audio with optional ONNX Runtime CPU inference for Kokoro
+- Balance opening phrases and shorten excess silence while keeping punctuation pauses
+
 * Sat Dec 19 2026 yushun <yushun1990@users.noreply.github.com> - 0.1.3-1
 - Show offline British DJ transcriptions alongside US IPA
 - Read selections, passages and notebook contexts with optional local Kokoro speech

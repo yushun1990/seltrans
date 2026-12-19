@@ -163,12 +163,15 @@ quote. This uses only the text in the view. It never reads the clipboard.
 A click starts the PipeWire player. The child reads normalized single-line
 requests from stdin, sends length-prefixed 24 kHz mono float PCM blocks, and
 marks completion with a zero length. Each phrase has at most 80 characters.
-The worker prefers balanced phrases with breaks at punctuation or clauses.
-It trims quiet frames only at the edges of each block, keeping more space
-after commas and sentence endings. It queues two phrases ahead and retains
-the latest 12 in memory for replay. For an uncached continuation within the
-first sentence, it can buffer up to 800 ms based on measured synthesis speed
-and time already spent preparing audio. It has no listening socket or
+With the optional Python ONNX Runtime and eSpeak NG executable, the child
+passes English text to the phonemizer via stdin in quiet mode. It feeds
+the token IDs and length-specific style vector to the same Kokoro model.
+This path prefers a short opening clause and can buffer up to 120 ms.
+It shortens extended quiet spans inside phrases without internal punctuation.
+The Sherpa path keeps balanced phrases and up to 800 ms of initial buffering.
+Both trim edge padding, preserve pauses at punctuation, queue two phrases
+ahead and retain the latest 12 in memory for replay. Cached continuations
+need no buffering. The worker has no listening socket or
 persistent audio files. Stop, replacement and window hide dispose of any
 worker that received text, including its cache. A clean model preloads in
 its place for the next lookup. Shutdown releases the idle model as well.
