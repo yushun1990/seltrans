@@ -37,10 +37,10 @@ Seltrans is built for people who want to read the original English, not simply r
 Install the prebuilt RPM directly from [GitHub Releases](https://github.com/yushun1990/seltrans/releases/latest) with DNF (pulls `wl-clipboard`, `gtk4`, `libadwaita`, and recommended keyring & speech helpers `libsecret`, `pipewire-utils`, and `espeak-ng`):
 
 ```bash
-sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.2/seltrans-0.1.2-1.fc44.x86_64.rpm
+sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.3/seltrans-0.1.3-1.fc44.x86_64.rpm
 ```
 
-A portable Linux binary archive (`seltrans-0.1.2-x86_64-unknown-linux-gnu.tar.gz`) and `SHA256SUMS` are also attached to the release (requires `glibc >= 2.39`, `gtk4`, `libadwaita`, and `wl-clipboard`).
+A portable Linux binary archive (`seltrans-0.1.3-x86_64-unknown-linux-gnu.tar.gz`) and `SHA256SUMS` are also attached to the release (requires `glibc >= 2.39`, `gtk4`, `libadwaita`, and `wl-clipboard`).
 
 #### Option B: Build from source or build a local RPM (other Fedora versions / architectures)
 
@@ -137,9 +137,11 @@ See [desktop setup and troubleshooting](docs/M1.md) and the [provider configurat
 
 Select a sentence or paragraph to see a natural Chinese translation while keeping the original English in view. Blue highlights mark selected vocabulary; amber highlights mark useful expressions. The original and translation can collapse into a compact header as you scroll through the notes, leaving more room to focus on learning.
 
+Click **朗读** to hear the original passage or select a sentence within it first to hear just that sentence. Click **停止** to stop. The collapsed header and saved notebook contexts also offer playback. Source text uses the optional [Kokoro neural voice](docs/KOKORO.md) (`af_heart`, American English) when installed, otherwise local Piper or `espeak-ng`. The resident preloads the model at startup. Kokoro prepares the opening locally after a passage lookup and starts playback only on click. Recent phrases stay in memory for replay until the view is closed or replaced. Hover over the playback button to check the active engine. You can start listening while translation is pending.
+
 ### 2. Selective vocabulary, not a word dump
 
-Seltrans picks out relatively difficult, uncommon, technical, or contextually significant words. Notes explain their meaning in the current passage, include the canonical form and reliable US IPA when available, and let you listen to pronunciation or save an item for later.
+Seltrans picks out relatively difficult, uncommon, technical, or contextually significant words. Notes explain their meaning in the current passage, include the canonical form plus British DJ and US transcriptions when available, and let you listen to pronunciation or save an item for later.
 
 ![Vocabulary and contextual meanings below the collapsed passage header](docs/assets/screenshots/vocabulary.webp)
 
@@ -155,9 +157,9 @@ The guiding principle is **selective vocabulary, thorough expression analysis**.
 
 ### 4. A dedicated single-word lookup
 
-Select one word to open a compact dictionary-style view automatically. Get common Chinese meanings grouped by part of speech, US IPA from local lexical data when available, pronunciation playback, and one-click saving. No manual mode switching is needed.
+Select one word to open a compact dictionary-style view automatically. Get common Chinese meanings grouped by part of speech, offline British DJ and US transcriptions when available, pronunciation playback, and one-click saving. No manual mode switching is needed.
 
-Pronunciation uses cached US dictionary audio where available, with local Piper (if installed) or eSpeak NG fallback. IPA comes from offline ipa-dict/CMUdict-derived data rather than being invented by an LLM.
+Pronunciation uses cached US dictionary audio where available, with local Piper (if installed) or eSpeak NG fallback. British DJ notation comes from [Britfone](https://github.com/JoseLlarena/Britfone) and US IPA from ipa-dict/CMUdict. Passage notes label British lemma readings when the selected form is missing. Existing notebook entries pick up British transcriptions by headword automatically.
 
 ![Word mode: IPA, pronunciation and Chinese definitions](docs/assets/screenshots/word-mode.webp)
 
@@ -185,7 +187,7 @@ Your learning material is stored in local SQLite, without a Seltrans account. Re
 
 ## Privacy
 
-Seltrans does not watch the clipboard or automatically translate changing selections. Text is captured only when you explicitly invoke the shortcut. The selected text is sent to your configured analysis provider; remote providers may process or retain it according to their own policies. Dictionary audio may be fetched on demand when you request pronunciation. Avoid submitting confidential text to an untrusted endpoint.
+Seltrans does not watch the clipboard or automatically translate changing selections. Text is captured only when you explicitly invoke the shortcut. The selected text is sent to your configured analysis provider; remote providers may process or retain it according to their own policies. Word and phrase playback may fetch dictionary audio on demand. Reading a passage aloud uses local speech synthesis only. Avoid submitting confidential text to an untrusted endpoint.
 
 | Default location | Purpose |
 | --- | --- |
@@ -235,4 +237,4 @@ If Seltrans helps you read and learn, consider starring the repository.
 
 ## License
 
-Seltrans is released under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and licensing details covering bundled `ipa-dict` / `CMUdict` pronunciation data and third-party dependencies.
+Seltrans is released under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution and licensing details covering bundled `Britfone` and `ipa-dict` / `CMUdict` pronunciation data and third-party dependencies.

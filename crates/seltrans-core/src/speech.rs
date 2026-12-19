@@ -201,6 +201,30 @@ pub fn normalize_speech_term(raw: &str) -> Option<String> {
     Some(collapsed)
 }
 
+/// Bound time to first audio for local synthesis. Preserve punctuation and
+/// prefer sentence boundaries, then spaces, before splitting a long token.
+pub fn passage_chunks(raw: &str) -> Vec<String> {
+    const MAX_CHARS: usize = 400;
+    let text = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut rest = text.as_str();
+    let mut chunks = Vec::new();
+    while let Some((limit, _)) = rest.char_indices().nth(MAX_CHARS) {
+        let prefix = &rest[..limit];
+        let end = prefix
+            .rmatch_indices(' ')
+            .find(|(i, _)| prefix[..*i].ends_with(['.', '?', '!', '。', '？', '！']))
+            .map(|(i, _)| i)
+            .or_else(|| prefix.rfind(' '))
+            .unwrap_or(limit);
+        chunks.push(rest[..end].to_owned());
+        rest = rest[end..].trim_start();
+    }
+    if !rest.is_empty() {
+        chunks.push(rest.to_owned());
+    }
+    chunks
+}
+
 fn cache_filename(normalized: &str) -> String {
     let lower = normalized.to_ascii_lowercase();
     let slug: String = lower
@@ -350,6 +374,19 @@ mod tests {
     use super::*;
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
+
+    #[test]
+    fn passage_speech_keeps_long_text_and_punctuation() {
+        let sentence = format!("{}it’s ready!", "Keep reading, ".repeat(18));
+        let raw = format!("  {sentence}\n\t{sentence}  ");
+        assert!(normalize_speech_term(&raw).is_none());
+        assert_eq!(passage_chunks(&raw), [sentence.clone(), sentence]);
+        assert!(passage_chunks("  \n").is_empty());
+        let token = "é".repeat(1000);
+        let chunks = passage_chunks(&token);
+        assert!(chunks.iter().all(|s| s.chars().count() <= 400));
+        assert_eq!(chunks.concat(), token);
+    }
 
     fn fake_mp3() -> Vec<u8> {
         let mut data = b"ID3\x03\x00\x00\x00\x00\x00\x00".to_vec();

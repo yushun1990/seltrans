@@ -22,7 +22,7 @@ use crate::highlight::render_highlighted_passage;
 use crate::speech::SpeechPlayer;
 use crate::ui::{
     clamped_scroll_page, clear_notes, ipa_inline, note_row, note_row_box, notes_list,
-    selectable_label, show_toast, speech_icon_button,
+    selectable_label, show_toast, source_speech_button, speech_icon_button,
 };
 
 type ChangeCallback = Rc<dyn Fn()>;
@@ -619,8 +619,12 @@ impl NotebookView {
             top.append(&trailing);
             row_box.append(&top);
 
-            if let Some(ipa) = item.ipa.as_deref() {
-                row_box.append(&ipa_inline(ipa));
+            // Match the notebook headword and playback, even for older saves
+            // whose US IPA was captured from a different inflected form.
+            if item.kind == LearningItemKind::Word
+                && let Some(row) = ipa_inline(&item.canonical, None, item.ipa.as_deref())
+            {
+                row_box.append(&row);
             }
 
             let meaning = selectable_label(Some(&item.meaning));
@@ -635,7 +639,12 @@ impl NotebookView {
             }
 
             if !item.contexts.is_empty() {
-                row_box.append(&build_contexts_drawer(item, is_dark));
+                row_box.append(&build_contexts_drawer(
+                    item,
+                    is_dark,
+                    &self.speech,
+                    &self.overlay,
+                ));
             }
 
             self.list_box.append(&note_row(&row_box));
@@ -675,7 +684,12 @@ impl NotebookView {
     }
 }
 
-fn build_contexts_drawer(item: &SavedLearningItem, is_dark: bool) -> gtk::Box {
+fn build_contexts_drawer(
+    item: &SavedLearningItem,
+    is_dark: bool,
+    speech: &Rc<SpeechPlayer>,
+    overlay: &adw::ToastOverlay,
+) -> gtk::Box {
     let wrapper = gtk::Box::new(gtk::Orientation::Vertical, 6);
     wrapper.set_margin_top(2);
 
@@ -697,7 +711,7 @@ fn build_contexts_drawer(item: &SavedLearningItem, is_dark: bool) -> gtk::Box {
 
     let contexts_box = gtk::Box::new(gtk::Orientation::Vertical, 8);
     for ctx in &item.contexts {
-        contexts_box.append(&build_context_quote(item, ctx, is_dark));
+        contexts_box.append(&build_context_quote(item, ctx, is_dark, speech, overlay));
     }
     revealer.set_child(Some(&contexts_box));
 
@@ -724,7 +738,13 @@ fn build_contexts_drawer(item: &SavedLearningItem, is_dark: bool) -> gtk::Box {
     wrapper
 }
 
-fn build_context_quote(item: &SavedLearningItem, ctx: &SavedContext, is_dark: bool) -> gtk::Box {
+fn build_context_quote(
+    item: &SavedLearningItem,
+    ctx: &SavedContext,
+    is_dark: bool,
+    speech: &Rc<SpeechPlayer>,
+    overlay: &adw::ToastOverlay,
+) -> gtk::Box {
     let quote = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(4)
@@ -744,13 +764,19 @@ fn build_context_quote(item: &SavedLearningItem, ctx: &SavedContext, is_dark: bo
         quote.append(&trans);
     }
 
+    let footer = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     if let Some(time_text) = format_timestamp(ctx.created_at) {
         let meta = gtk::Label::new(Some(&format!("保存于 {time_text}")));
         meta.set_xalign(0.0);
         meta.add_css_class("caption");
         meta.add_css_class("dim-label");
-        quote.append(&meta);
+        meta.set_hexpand(true);
+        footer.append(&meta);
     }
+    let read = source_speech_button(&source_label, speech, overlay);
+    read.connect_unmap(|button| button.set_active(false));
+    footer.append(&read);
+    quote.append(&footer);
 
     quote
 }

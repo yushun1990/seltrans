@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           seltrans
-Version:        %{?seltrans_version}%{!?seltrans_version:0.1.2}
+Version:        %{?seltrans_version}%{!?seltrans_version:0.1.3}
 Release:        %{?seltrans_release}%{!?seltrans_release:1}%{?dist}
 Summary:        Context-aware English reading and learning assistant for Linux
 
@@ -23,8 +23,8 @@ Fedora/GNOME/Wayland.
 It runs as a single resident GTK4/libadwaita instance paired with a
 lightweight GUI-free trigger (seltrans-trigger) bound to a desktop shortcut
 such as Alt+Q, providing contextual passage translation with inline keyword
-highlighting, selective vocabulary, exhaustive expression notes, offline US
-IPA, dictionary pronunciation playback, and a local SQLite personal notebook.
+highlighting, selective vocabulary, exhaustive expression notes, offline British DJ
+and US IPA, local passage reading, dictionary pronunciation playback, and a local SQLite personal notebook.
 
 %prep
 %autosetup -n %{name}-%{version}
@@ -58,7 +58,10 @@ install -pm 0644 licenses/THIRD_PARTY_NOTICES.md %{buildroot}%{_licensedir}/%{na
 install -pm 0644 licenses/ipa-dict-LICENSE %{buildroot}%{_licensedir}/%{name}/ipa-dict-LICENSE
 install -pm 0644 licenses/ipa-dict-LICENSE-CMUdict %{buildroot}%{_licensedir}/%{name}/ipa-dict-LICENSE-CMUdict
 
+install -Dpm 0644 doc/docs/KOKORO.md %{buildroot}%{_docdir}/%{name}/docs/KOKORO.md
+
 %files
+%doc %{_docdir}/%{name}/docs
 %license %{_licensedir}/%{name}/LICENSE
 %license %{_licensedir}/%{name}/THIRD_PARTY_NOTICES.md
 %license %{_licensedir}/%{name}/ipa-dict-LICENSE
@@ -80,6 +83,10 @@ install -pm 0644 licenses/ipa-dict-LICENSE-CMUdict %{buildroot}%{_licensedir}/%{
 %{_datadir}/seltrans/install-autostart.py
 
 %changelog
+* Sat Dec 19 2026 yushun <yushun1990@users.noreply.github.com> - 0.1.3-1
+- Show offline British DJ transcriptions alongside US IPA
+- Read selections, passages and notebook contexts with optional local Kokoro speech
+
 * Mon Dec 07 2026 yushun <yushun1990@users.noreply.github.com> - 0.1.2-1
 - Add official Freedesktop hicolor brand icons (scalable SVG, symbolic SVG, and 48/128/256 PNGs) with obsidian superellipse and ascending folio design
 - Integrate brand icon into desktop launcher, login autostart helper, GTK window/welcome page (with Cairo vector fallback), and About dialog

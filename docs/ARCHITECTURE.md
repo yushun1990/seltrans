@@ -124,6 +124,14 @@ Dictionary data is distinct from LLM analysis.
 
 The application should not present LLM-generated IPA as authoritative dictionary data.
 
+Word and vocabulary views look up the selected spelling independently in two
+offline wordlists in `seltrans-core::pronunciation`. Britfone supplies British
+pronunciations in DJ notation and ipa-dict (CMUdict-derived) supplies US IPA.
+Passage notes explicitly label British lemma readings if the selected form is
+missing. The notebook looks up the canonical word at display time to match
+playback. Existing SQLite rows keep their optional US IPA as a fallback.
+No schema migration, network fetch or LLM-generated transcription is needed.
+
 ### 3.6 SpeechProvider
 
 Responsibilities:
@@ -137,14 +145,39 @@ Potential backends:
 - Piper;
 - remote TTS.
 
-The current word and vocabulary views look up the selected spelling in a bundled
-US IPA wordlist from ipa-dict (CMUdict-derived). On an explicit click, the speech
-adapter plays real-human US dictionary audio fetched on demand and cached locally
+For words and phrases, the speech adapter plays US dictionary audio on demand, cached locally
 under `$XDG_CACHE_HOME/seltrans/audio/` (via PipeWire `pw-play` / `ffplay` /
 `mpg123` / `gst-play-1.0`), degrading automatically when offline to local Piper
 neural TTS (if installed) and finally `espeak-ng`. A new selection, click, or
 window hide supersedes any active fetch or playback. Missing audio tools or a
 dictionary miss leave translation and meanings usable.
+
+The original passage and notebook context buttons read the selected range of
+the plain English label or its full text. They bypass dictionary requests and
+the audio cache. When [Kokoro](KOKORO.md) and `pw-play` are available, the
+resident preloads the model in a private Python child at startup. This idle
+child receives no text. On an explicit passage invocation it prepares up to
+three opening phrases in memory while translation runs.
+Hovering over a reading control can prepare a different selection or notebook
+quote. This uses only the text in the view. It never reads the clipboard.
+A click starts the PipeWire player. The child reads normalized single-line
+requests from stdin, sends length-prefixed 24 kHz mono float PCM blocks, and
+marks completion with a zero length. Each phrase has at most 80 characters.
+The worker prefers balanced phrases with breaks at punctuation or clauses.
+It trims quiet frames only at the edges of each block, keeping more space
+after commas and sentence endings. It queues two phrases ahead and retains
+the latest 12 in memory for replay. For an uncached continuation within the
+first sentence, it can buffer up to 800 ms based on measured synthesis speed
+and time already spent preparing audio. It has no listening socket or
+persistent audio files. Stop, replacement and window hide dispose of any
+worker that received text, including its cache. A clean model preloads in
+its place for the next lookup. Shutdown releases the idle model as well.
+Runtime failures are surfaced to avoid repeating the passage in a different
+voice. Without this installation the core splits text into chunks of up to
+400 characters for local Piper or eSpeak NG, preferring sentence boundaries.
+Temporary Piper WAVs are removed after playback. Stop, page changes, a new
+selection and window hide invalidate queued chunks and interrupt both
+synthesis and playback. IPC, configuration and notebook storage stay unchanged.
 
 ### 3.7 LearningRepository
 

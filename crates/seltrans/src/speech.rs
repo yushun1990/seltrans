@@ -1,5 +1,6 @@
 //! Multi-tier US-English pronunciation playback:
-//! 1. Real-human dictionary MP3 recordings cached locally under XDG_CACHE_HOME.
+//! Passages stream through Kokoro when installed. Other playback uses these tiers:
+//! 1. For terms only, real-human dictionary MP3 recordings cached locally under XDG_CACHE_HOME.
 //! 2. Local offline Piper neural TTS when a voice model is installed.
 //! 3. Offline `espeak-ng` synthesis as a zero-network fallback.
 //!
@@ -9,16 +10,12 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use adw::{gio, glib};
-use seltrans_core::speech::{DictionaryAudioFetcher, normalize_speech_term};
-
-static PIPER_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+use gio::prelude::{InputStreamExtManual, OutputStreamExt, OutputStreamExtManual};
+use seltrans_core::speech::{DictionaryAudioFetcher, normalize_speech_term, passage_chunks};
 
 #[derive(Clone)]
 enum AudioPlayer {
@@ -65,14 +62,147 @@ struct PiperBackend {
     model: PathBuf,
 }
 
+struct KokoroBackend {
+    python: PathBuf,
+    model: PathBuf,
+    player: PathBuf,
+}
+
+impl KokoroBackend {
+    fn detect(root: &Path, players: &[AudioPlayer]) -> Option<Self> {
+        let python = root.join("venv/bin/python");
+        let model = root.join("kokoro-int8-multi-lang-v1_0");
+        let player = players.iter().find_map(|p| match p {
+            AudioPlayer::PwPlay(path) => Some(path.clone()),
+            _ => None,
+        })?;
+        if !python.is_file()
+            || !model.join("espeak-ng-data").is_dir()
+            || !["model.int8.onnx", "voices.bin", "tokens.txt"]
+                .iter()
+                .all(|f| model.join(f).is_file())
+        {
+            return None;
+        }
+        Some(Self {
+            python,
+            model,
+            player,
+        })
+    }
+
+    fn worker(&self) -> Result<gio::Subprocess, glib::Error> {
+        gio::Subprocess::newv(
+            &[
+                self.python.as_os_str(),
+                OsStr::new("-I"),
+                OsStr::new("-c"),
+                OsStr::new(include_str!("kokoro.py")),
+                self.model.as_os_str(),
+            ],
+            gio::SubprocessFlags::STDIN_PIPE
+                | gio::SubprocessFlags::STDOUT_PIPE
+                | gio::SubprocessFlags::STDERR_SILENCE,
+        )
+    }
+
+    fn playback(&self) -> Result<gio::Subprocess, glib::Error> {
+        gio::Subprocess::newv(
+            &[
+                self.player.as_os_str(),
+                OsStr::new("--raw"),
+                OsStr::new("--rate=24000"),
+                OsStr::new("--channels=1"),
+                OsStr::new("--format=f32"),
+                OsStr::new("-"),
+            ],
+            gio::SubprocessFlags::STDIN_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
+        )
+    }
+
+    async fn stream(
+        worker: &gio::Subprocess,
+        player: &gio::Subprocess,
+        text: &str,
+    ) -> Result<(), glib::Error> {
+        let input = worker.stdin_pipe().unwrap();
+        let output = worker.stdout_pipe().unwrap();
+        let sink = player.stdin_pipe().unwrap();
+        write_bytes(&input, format!("S{text}\n").into_bytes()).await?;
+        // The worker returns one length-prefixed PCM block per phrase, then a
+        // zero length. Only the playback pipe closes at the end of a request.
+        loop {
+            let header = read_bytes(&output, 4).await?;
+            let size = u32::from_le_bytes(header.try_into().unwrap()) as usize;
+            if size == 0 {
+                break;
+            }
+            if size > 8 * 1024 * 1024 || !size.is_multiple_of(4) {
+                return Err(glib::Error::new(
+                    gio::IOErrorEnum::InvalidData,
+                    "Kokoro 音频长度无效",
+                ));
+            }
+            write_bytes(&sink, read_bytes(&output, size).await?).await?;
+        }
+        sink.close_future(glib::Priority::DEFAULT).await?;
+        player.wait_check_future().await
+    }
+}
+
+async fn read_bytes(stream: &gio::InputStream, size: usize) -> Result<Vec<u8>, glib::Error> {
+    let (data, count, error) = stream
+        .read_all_future(vec![0u8; size], glib::Priority::DEFAULT)
+        .await
+        .map_err(|(_, err)| err)?;
+    if let Some(err) = error {
+        return Err(err);
+    }
+    if count != size {
+        return Err(glib::Error::new(
+            gio::IOErrorEnum::PartialInput,
+            "Kokoro 语音合成意外中断",
+        ));
+    }
+    Ok(data)
+}
+
+async fn write_bytes(stream: &gio::OutputStream, bytes: Vec<u8>) -> Result<(), glib::Error> {
+    let (_, _, error) = stream
+        .write_all_future(bytes, glib::Priority::DEFAULT)
+        .await
+        .map_err(|(_, err)| err)?;
+    error.map_or(Ok(()), Err)
+}
+
+struct WarmVoice {
+    worker: gio::Subprocess,
+    // Before the first click, a different selection must not queue behind
+    // unfinished work for the original passage.
+    opening: Option<String>,
+}
+
+impl WarmVoice {
+    fn can_reuse(&self, text: &str) -> bool {
+        self.opening.as_ref().is_none_or(|opening| {
+            text.starts_with(opening)
+                || (opening.starts_with(text) && text.ends_with(['.', '?', '!']))
+        })
+    }
+}
+
 pub struct SpeechPlayer {
     fetcher: Arc<DictionaryAudioFetcher>,
     audio_players: Vec<AudioPlayer>,
     wav_fallbacks: Vec<PathBuf>,
+    kokoro: Option<KokoroBackend>,
     piper: Option<PiperBackend>,
     espeak: Option<PathBuf>,
+    // A loaded model that has never received text. Safe across view changes.
+    standby: RefCell<Option<gio::Subprocess>>,
+    warm: RefCell<Option<WarmVoice>>,
     generation: Cell<u64>,
-    current: RefCell<Option<gio::Subprocess>>,
+    current: RefCell<Vec<gio::Subprocess>>,
 }
 
 impl SpeechPlayer {
@@ -100,17 +230,42 @@ impl SpeechPlayer {
 
         Self {
             fetcher: Arc::new(DictionaryAudioFetcher::new()),
+            kokoro: KokoroBackend::detect(
+                &glib::user_data_dir().join("seltrans/kokoro"),
+                &audio_players,
+            ),
+            piper: (audio_players.iter().any(AudioPlayer::supports_wav)
+                || !wav_fallbacks.is_empty())
+            .then(detect_piper)
+            .flatten(),
             audio_players,
             wav_fallbacks,
-            piper: detect_piper(),
             espeak: glib::find_program_in_path("espeak-ng"),
+            standby: RefCell::new(None),
+            warm: RefCell::new(None),
             generation: Cell::new(0),
-            current: RefCell::new(None),
+            current: RefCell::new(Vec::new()),
         }
     }
 
     pub fn available(&self) -> bool {
         !self.audio_players.is_empty() || self.piper.is_some() || self.espeak.is_some()
+    }
+
+    pub fn passage_available(&self) -> bool {
+        self.kokoro.is_some() || self.piper.is_some() || self.espeak.is_some()
+    }
+
+    pub fn passage_hint(&self) -> &'static str {
+        if self.kokoro.is_some() {
+            "朗读选中的英文或整段原文（Kokoro · 美式女声 · 本地合成）"
+        } else if self.piper.is_some() {
+            "朗读选中的英文或整段原文（Piper · 本地合成）"
+        } else if self.espeak.is_some() {
+            "朗读选中的英文或整段原文（eSpeak NG · 本地合成）"
+        } else {
+            "请安装 Kokoro、Piper 或 espeak-ng 后朗读原文"
+        }
     }
 
     pub fn tooltip_for(&self, text: &str) -> String {
@@ -131,16 +286,104 @@ impl SpeechPlayer {
         }
     }
 
-    pub fn stop(&self) {
-        self.generation.set(self.generation.get().wrapping_add(1));
-        if let Some(child) = self.current.take() {
-            child.force_exit();
+    pub fn preload_voice(&self) {
+        if let Some(kokoro) = &self.kokoro
+            && self.standby.borrow().is_none()
+            && self.warm.borrow().is_none()
+            && self.current.borrow().is_empty()
+        {
+            self.standby.replace(kokoro.worker().ok());
         }
     }
 
-    pub async fn play(&self, raw_text: &str) -> Result<(), glib::Error> {
-        self.stop();
-        let generation = self.generation.get();
+    fn take_worker(&self, kokoro: &KokoroBackend) -> Result<gio::Subprocess, glib::Error> {
+        self.standby
+            .take()
+            .filter(|worker| worker.identifier().is_some())
+            .map_or_else(|| kokoro.worker(), Ok)
+    }
+
+    pub fn prepare_passage(&self, text: &str) {
+        let Some(kokoro) = &self.kokoro else {
+            return;
+        };
+        if !self.current.borrow().is_empty() {
+            return;
+        }
+        let opening = text
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(256)
+            .collect::<String>();
+        if opening.is_empty()
+            || self
+                .warm
+                .borrow()
+                .as_ref()
+                .is_some_and(|voice| voice.can_reuse(&opening))
+        {
+            return;
+        }
+        if let Some(previous) = self.warm.take() {
+            previous.worker.force_exit();
+        }
+        let Ok(worker) = self.take_worker(kokoro) else {
+            return;
+        };
+        // At most 1026 bytes on a brand new empty Linux pipe (below PIPE_BUF).
+        // No model initialization or inference runs on the UI thread.
+        let command = format!("P{opening}\n");
+        if !matches!(worker.stdin_pipe().unwrap().write(command.as_bytes(), gio::Cancellable::NONE), Ok(n) if n == command.len() as isize)
+        {
+            worker.force_exit();
+            return;
+        }
+        self.warm.replace(Some(WarmVoice {
+            worker,
+            opening: Some(opening),
+        }));
+    }
+
+    pub fn stop(&self) {
+        self.clear_speech();
+        // Replace a used worker while the user reads or the window is hidden.
+        self.preload_voice();
+    }
+
+    pub fn shutdown(&self) {
+        self.clear_speech();
+        if let Some(worker) = self.standby.take() {
+            worker.force_exit();
+        }
+    }
+
+    fn clear_speech(&self) {
+        self.begin();
+        if let Some(voice) = self.warm.take() {
+            voice.worker.force_exit();
+        }
+    }
+
+    // Invalidate active audio synchronously but keep an idle or preparing
+    // worker available to the click. Page/selection changes use stop().
+    pub fn begin(&self) -> u64 {
+        self.generation.set(self.generation.get().wrapping_add(1));
+        for child in self.current.take() {
+            child.force_exit();
+        }
+        self.generation.get()
+    }
+
+    pub fn is_current(&self, generation: u64) -> bool {
+        self.generation.get() == generation
+    }
+
+    pub async fn play(&self, raw_text: &str, generation: u64) -> Result<(), glib::Error> {
+        if !self.is_current(generation) {
+            return Ok(());
+        }
         let Some(text) = normalize_speech_term(raw_text) else {
             return Ok(());
         };
@@ -160,39 +403,106 @@ impl SpeechPlayer {
             }
         }
 
-        // Tier 2: Offline local Piper neural TTS when installed with an English model.
-        if let Some(piper) = &self.piper
-            && let Some(wav_path) = synthesize_piper_async(piper, &text).await
-        {
-            let played = if self.generation.get() == generation {
-                self.play_wav_file(&wav_path, generation).await
-            } else {
-                true
+        self.play_local(&text, generation).await
+    }
+
+    /// Never send the original passage to dictionary services or the MP3 cache.
+    pub async fn play_passage(&self, text: &str, generation: u64) -> Result<(), glib::Error> {
+        if !self.is_current(generation) || text.trim().is_empty() {
+            return Ok(());
+        }
+        if let Some(kokoro) = &self.kokoro {
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let player = kokoro.playback()?;
+            let warm = self.warm.take().filter(|voice| {
+                let matches = voice.can_reuse(&text);
+                if !matches {
+                    voice.worker.force_exit();
+                }
+                matches
+            });
+            let worker = match warm {
+                Some(voice) => voice.worker,
+                None => self
+                    .take_worker(kokoro)
+                    .inspect_err(|_| player.force_exit())?,
             };
-            let _ = fs::remove_file(&wav_path);
-            if played || self.generation.get() != generation {
+            self.current.replace(vec![worker.clone(), player.clone()]);
+            let result = KokoroBackend::stream(&worker, &player, &text).await;
+            if !self.is_current(generation) {
                 return Ok(());
             }
+            self.current.borrow_mut().clear();
+            if result.is_ok() {
+                self.warm.replace(Some(WarmVoice {
+                    worker,
+                    opening: None,
+                }));
+            } else {
+                worker.force_exit();
+                player.force_exit();
+            }
+            return result;
         }
+        for chunk in passage_chunks(text) {
+            if !self.is_current(generation) {
+                break;
+            }
+            self.play_local(&chunk, generation).await?;
+        }
+        Ok(())
+    }
 
-        // Tier 3: Offline eSpeak NG fallback (slightly slower than default for clarity).
+    async fn play_local(&self, text: &str, generation: u64) -> Result<(), glib::Error> {
+        if !self.is_current(generation) {
+            return Ok(());
+        }
+        if let Some(piper) = &self.piper
+            && self.play_piper(piper, text, generation).await
+        {
+            return Ok(());
+        }
+        if !self.is_current(generation) {
+            return Ok(());
+        }
         if let Some(espeak) = &self.espeak {
-            let argv = vec![
+            let argv = [
                 espeak.as_os_str().to_owned(),
-                OsString::from("-v"),
-                OsString::from("en-us"),
-                OsString::from("-s"),
-                OsString::from("150"),
-                OsString::from("--"),
-                OsString::from(&text),
+                "-v".into(),
+                "en-us".into(),
+                "-s".into(),
+                "150".into(),
+                "--stdin".into(),
             ];
-            return self.run_subprocess(&argv, generation).await;
+            return self.run_subprocess(&argv, Some(text), generation).await;
         }
-
         Err(glib::Error::new(
-            gio::IOErrorEnum::NotFound,
-            "无法获取词典音频且未安装本地语音引擎（espeak-ng / piper）",
+            gio::IOErrorEnum::Failed,
+            "本地语音合成不可用，请检查 Piper 和音频播放器或安装 espeak-ng",
         ))
+    }
+
+    async fn play_piper(&self, piper: &PiperBackend, text: &str, generation: u64) -> bool {
+        let Ok(wav) = tempfile::Builder::new()
+            .prefix("seltrans-")
+            .suffix(".wav")
+            .tempfile()
+        else {
+            return false;
+        };
+        let argv = [
+            piper.executable.as_os_str().to_owned(),
+            "--model".into(),
+            piper.model.as_os_str().to_owned(),
+            "--output_file".into(),
+            wav.path().as_os_str().to_owned(),
+        ];
+        self.run_subprocess(&argv, Some(text), generation)
+            .await
+            .is_ok()
+            && self.is_current(generation)
+            && wav.as_file().metadata().is_ok_and(|meta| meta.len() > 64)
+            && self.play_wav_file(wav.path(), generation).await
     }
 
     async fn play_mp3_file(&self, path: &Path, generation: u64) -> bool {
@@ -201,7 +511,7 @@ impl SpeechPlayer {
                 return true;
             }
             let argv = player.argv(path);
-            if self.run_subprocess(&argv, generation).await.is_ok() {
+            if self.run_subprocess(&argv, None, generation).await.is_ok() {
                 return true;
             }
         }
@@ -214,7 +524,7 @@ impl SpeechPlayer {
                 return true;
             }
             let argv = player.argv(path);
-            if self.run_subprocess(&argv, generation).await.is_ok() {
+            if self.run_subprocess(&argv, None, generation).await.is_ok() {
                 return true;
             }
         }
@@ -223,32 +533,49 @@ impl SpeechPlayer {
                 return true;
             }
             let argv = vec![bin.as_os_str().to_owned(), path.as_os_str().to_owned()];
-            if self.run_subprocess(&argv, generation).await.is_ok() {
+            if self.run_subprocess(&argv, None, generation).await.is_ok() {
                 return true;
             }
         }
         false
     }
 
-    async fn run_subprocess(&self, argv: &[OsString], generation: u64) -> Result<(), glib::Error> {
+    async fn run_subprocess(
+        &self,
+        argv: &[OsString],
+        input: Option<&str>,
+        generation: u64,
+    ) -> Result<(), glib::Error> {
         if self.generation.get() != generation {
             return Ok(());
         }
         let refs: Vec<&OsStr> = argv.iter().map(OsString::as_os_str).collect();
-        let child = gio::Subprocess::newv(
-            &refs,
-            gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE,
-        )?;
-        self.current.replace(Some(child.clone()));
-        let result = child.wait_check_future().await;
-        if self.current.borrow().as_ref() == Some(&child) {
-            self.current.take();
+        let mut flags = gio::SubprocessFlags::STDOUT_SILENCE | gio::SubprocessFlags::STDERR_SILENCE;
+        if input.is_some() {
+            flags |= gio::SubprocessFlags::STDIN_PIPE;
         }
-        if self.generation.get() != generation {
-            Ok(())
+        let child = gio::Subprocess::newv(&refs, flags)?;
+        self.current.replace(vec![child.clone()]);
+        let result = if let Some(text) = input {
+            Self::send_text(&child, text).await
         } else {
+            child.wait_check_future().await
+        };
+        if self.is_current(generation) {
+            self.current.borrow_mut().clear();
             result
+        } else {
+            Ok(())
         }
+    }
+
+    async fn send_text(child: &gio::Subprocess, text: &str) -> Result<(), glib::Error> {
+        let bytes = glib::Bytes::from_owned(format!("{text}\n").into_bytes());
+        child
+            .communicate_future(Some(&bytes))
+            .await
+            .inspect_err(|_| child.force_exit())?;
+        child.wait_check_future().await
     }
 }
 
@@ -264,43 +591,6 @@ async fn fetch_audio_async(
         let _ = tx.send_blocking(outcome);
     });
     rx.recv().await.unwrap_or(Err(()))
-}
-
-async fn synthesize_piper_async(piper: &PiperBackend, text: &str) -> Option<PathBuf> {
-    let (tx, rx) = async_channel::bounded(1);
-    let piper = piper.clone();
-    let text = text.to_owned();
-    std::thread::spawn(move || {
-        let wav = run_piper(&piper, &text);
-        let _ = tx.send_blocking(wav);
-    });
-    rx.recv().await.ok().flatten()
-}
-
-fn run_piper(piper: &PiperBackend, text: &str) -> Option<PathBuf> {
-    let nonce = PIPER_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let wav_path =
-        std::env::temp_dir().join(format!("seltrans-piper-{}-{nonce}.wav", std::process::id()));
-    let mut child = Command::new(&piper.executable)
-        .arg("--model")
-        .arg(&piper.model)
-        .arg("--output_file")
-        .arg(&wav_path)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = writeln!(stdin, "{text}");
-    }
-    let status = child.wait().ok()?;
-    if status.success() && fs::metadata(&wav_path).is_ok_and(|meta| meta.len() > 64) {
-        Some(wav_path)
-    } else {
-        let _ = fs::remove_file(&wav_path);
-        None
-    }
 }
 
 fn detect_piper() -> Option<PiperBackend> {
@@ -344,4 +634,242 @@ fn detect_piper() -> Option<PiperBackend> {
         }
     }
     fallback.map(|model| PiperBackend { executable, model })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    fn local_player(dir: &Path, script: &str) -> SpeechPlayer {
+        let engine = dir.join("engine");
+        fs::write(&engine, format!("#!/bin/sh\nset -eu\n{script}\n")).unwrap();
+        fs::set_permissions(&engine, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut player = SpeechPlayer::new();
+        player.kokoro = None;
+        player.piper = None;
+        player.espeak = Some(engine);
+        player
+    }
+
+    #[test]
+    fn kokoro_pipe_carries_audio_and_stops_both_processes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut player = local_player(dir.path(), "cat > \"$0.pcm\"");
+        let producer = dir.path().join("producer");
+        fs::write(
+            &producer,
+            r#"#!/bin/sh
+echo started >> "$0.starts"
+while IFS= read -r line; do
+    echo "$line" >> "$0.requests"
+    case "$line" in
+        P*) continue ;;
+        S*) printf '\004\000\000\000test' ;;
+    esac
+    if test -f "$0.pause"; then exec sleep 5; fi
+    printf '\000\000\000\000'
+done
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&producer, fs::Permissions::from_mode(0o700)).unwrap();
+        player.kokoro = Some(KokoroBackend {
+            python: producer,
+            model: dir.path().to_owned(),
+            player: player.espeak.take().unwrap(),
+        });
+        let player = Rc::new(player);
+        let ctx = glib::MainContext::new();
+        ctx.with_thread_default(|| {
+            ctx.block_on(async {
+                player.preload_voice();
+                let standby = player.standby.borrow().clone().unwrap();
+                player.stop();
+                player.prepare_passage("First.\nSecond!");
+                assert_eq!(player.warm.borrow().as_ref().unwrap().worker, standby);
+                assert!(player.standby.borrow().is_none());
+                let pcm = dir.path().join("engine.pcm");
+                assert!(!pcm.exists());
+                player
+                    .play_passage("First. Second!", player.begin())
+                    .await
+                    .unwrap();
+                assert_eq!(fs::read(&pcm).unwrap(), b"test");
+                player
+                    .play_passage("First. Second!", player.begin())
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    fs::read_to_string(dir.path().join("producer.starts")).unwrap(),
+                    "started\n"
+                );
+                assert_eq!(
+                    fs::read_to_string(dir.path().join("producer.requests")).unwrap(),
+                    "PFirst. Second!\nSFirst. Second!\nSFirst. Second!\n"
+                );
+                fs::write(dir.path().join("producer.pause"), "").unwrap();
+                fs::write(&pcm, "").unwrap();
+                let id = player.begin();
+                let task = ctx.spawn_local({
+                    let player = player.clone();
+                    async move { player.play_passage("Cancel me.", id).await }
+                });
+                for _ in 0..200 {
+                    if fs::metadata(&pcm).unwrap().len() > 0 {
+                        break;
+                    }
+                    glib::timeout_future(Duration::from_millis(5)).await;
+                }
+                assert_eq!(player.current.borrow().len(), 2);
+                player.stop();
+                task.await.unwrap().unwrap();
+                assert!(player.current.borrow().is_empty());
+                assert_ne!(player.standby.borrow().as_ref().unwrap(), &standby);
+                player.shutdown();
+                assert!(player.standby.borrow().is_none());
+            })
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires an installed Kokoro voice and pw-play"]
+    fn kokoro_synthesizes_real_pcm_without_speakers() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut player = SpeechPlayer::new();
+        let sink = local_player(dir.path(), "cat > \"$0.pcm\"");
+        player.kokoro.as_mut().expect("Kokoro voice").player = sink.espeak.unwrap();
+        let ctx = glib::MainContext::new();
+        let text = "Listen to this sentence. Have you ever noticed how much easier it is to remember a word when you hear it in a story?";
+        ctx.with_thread_default(|| {
+            ctx.block_on(async {
+                player.prepare_passage(text);
+                player.play_passage(text, player.begin()).await.unwrap();
+                let first = fs::read(dir.path().join("engine.pcm")).unwrap();
+                let start = std::time::Instant::now();
+                player.play_passage(text, player.begin()).await.unwrap();
+                println!("Replay to file: {:?}", start.elapsed());
+                assert_eq!(first, fs::read(dir.path().join("engine.pcm")).unwrap());
+                player.shutdown();
+            })
+        })
+        .unwrap();
+        let pcm = fs::read(dir.path().join("engine.pcm")).unwrap();
+        assert!(pcm.len() > 4 * 24000 * 4);
+        let peak = pcm
+            .chunks_exact(4)
+            .map(|b| f32::from_ne_bytes(b.try_into().unwrap()).abs())
+            .fold(0.0, f32::max);
+        println!("Kokoro: {} samples, peak {peak}", pcm.len() / 4);
+        assert!(peak > 0.01 && peak <= 1.0);
+    }
+
+    #[test]
+    fn passages_use_stdin_and_stop_before_the_next_chunk() {
+        let dir = tempfile::tempdir().unwrap();
+        let player = Rc::new(local_player(
+            dir.path(),
+            r#"
+            test "$*" = "-v en-us -s 150 --stdin"
+            cat >> "$0.input"
+            if test -f "$0.pause"; then exec sleep 5; fi
+        "#,
+        ));
+        let input = dir.path().join("engine.input");
+        let pause = dir.path().join("engine.pause");
+        let ctx = glib::MainContext::new();
+        ctx.with_thread_default(|| {
+            ctx.block_on(async {
+                let text = "--test It's a long sentence, with punctuation! ".repeat(20);
+                let stale = player.begin();
+                let current = player.begin();
+                player.play_passage("Do not read.", stale).await.unwrap();
+                player.play_passage(&text, current).await.unwrap();
+                let received = fs::read_to_string(&input).unwrap();
+                assert_eq!(received.lines().collect::<Vec<_>>().join(" "), text.trim());
+                assert!(received.lines().count() > 1);
+
+                fs::write(&input, "").unwrap();
+                fs::write(pause, "").unwrap();
+                let generation = player.begin();
+                let task = ctx.spawn_local({
+                    let player = player.clone();
+                    async move { player.play_passage(&text, generation).await }
+                });
+                for _ in 0..200 {
+                    if fs::metadata(&input).unwrap().len() > 0 {
+                        break;
+                    }
+                    glib::timeout_future(Duration::from_millis(5)).await;
+                }
+                assert!(!player.current.borrow().is_empty());
+                player.stop();
+                task.await.unwrap().unwrap();
+                assert_eq!(fs::read_to_string(input).unwrap().lines().count(), 1);
+                assert!(player.current.borrow().is_empty());
+            })
+        })
+        .unwrap();
+    }
+
+    #[test]
+    #[ignore = "requires a GTK display and espeak-ng, run separately"]
+    fn gtk_reads_selected_sentence_to_wav() {
+        use crate::ui::{selectable_label, source_speech_button};
+        use adw::{gtk, prelude::*};
+        adw::init().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let player = Rc::new(local_player(
+            dir.path(),
+            r#"
+            cat > "$0.chunk"
+            cat "$0.chunk" >> "$0.input"
+            exec espeak-ng "$@" -w "$0.wav" < "$0.chunk"
+        "#,
+        ));
+        let overlay = adw::ToastOverlay::new();
+        let label = selectable_label(None);
+        label.set_markup("Café. <b>Read this sentence!</b> Skip the rest.");
+        let button = source_speech_button(&label, &player, &overlay);
+        let row = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        row.append(&label);
+        row.append(&button);
+        overlay.set_child(Some(&row));
+        let window = gtk::Window::new();
+        window.set_child(Some(&overlay));
+        window.present();
+        glib::MainContext::default().block_on(async {
+            let long = "The processor acknowledges the interrupt. ".repeat(24);
+            label.select_region(6, 25);
+            for expected in ["Read this sentence!", long.trim()] {
+                fs::write(dir.path().join("engine.input"), "").unwrap();
+                button.emit_clicked();
+                assert!(button.is_active());
+                for _ in 0..500 {
+                    if !button.is_active() {
+                        break;
+                    }
+                    glib::timeout_future(Duration::from_millis(10)).await;
+                }
+                assert!(!button.is_active());
+                let input = fs::read_to_string(dir.path().join("engine.input")).unwrap();
+                assert_eq!(input.lines().collect::<Vec<_>>().join(" "), expected);
+                let wav = fs::read(dir.path().join("engine.wav")).unwrap();
+                assert_eq!(&wav[..4], b"RIFF");
+                assert!(wav.len() > 4096 && wav[44..].iter().any(|&v| v != 0));
+                println!(
+                    "{} input characters, {} chunks, final WAV {} bytes",
+                    expected.len(),
+                    input.lines().count(),
+                    wav.len()
+                );
+                label.set_text(long.trim());
+                label.select_region(0, 0);
+            }
+        });
+        window.close();
+    }
 }

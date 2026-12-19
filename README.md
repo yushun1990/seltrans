@@ -39,10 +39,10 @@ Seltrans 希望在解决当下阅读障碍的同时，让每一次查阅都能�
 可直接通过 DNF 安装 [GitHub Releases](https://github.com/yushun1990/seltrans/releases/latest) 中的预编译 RPM 包（会自动拉取 `wl-clipboard`、`gtk4`、`libadwaita` 等运行时依赖，以及推荐的密钥环与朗读依赖 `libsecret`、`pipewire-utils`、`espeak-ng`）：
 
 ```bash
-sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.2/seltrans-0.1.2-1.fc44.x86_64.rpm
+sudo dnf install https://github.com/yushun1990/seltrans/releases/download/v0.1.3/seltrans-0.1.3-1.fc44.x86_64.rpm
 ```
 
-Releases 页面同时提供便携二进制包 `seltrans-0.1.2-x86_64-unknown-linux-gnu.tar.gz` 与校验文件 `SHA256SUMS`（需 `glibc >= 2.39`、`gtk4`、`libadwaita`、`wl-clipboard`）。
+Releases 页面同时提供便携二进制包 `seltrans-0.1.3-x86_64-unknown-linux-gnu.tar.gz` 与校验文件 `SHA256SUMS`（需 `glibc >= 2.39`、`gtk4`、`libadwaita`、`wl-clipboard`）。
 
 #### 方式二：从源码构建或本地打包 RPM（其他 Fedora 版本 / 架构）
 
@@ -139,11 +139,15 @@ python3 /usr/share/seltrans/install-autostart.py
 
 选中句子或段落后，Seltrans 会保留英文原文，给出自然的中文翻译，并在原文中用蓝色标记重点词汇、琥珀色标记表达与用法。继续向下阅读语言笔记时，原文和译文可以折叠为紧凑的顶部栏，腾出更多阅读空间。
 
+点击原文旁的 **朗读** 即可听整段英文。想只听一句，先在原文中选中这句话，再点 **朗读**。点击 **停止** 可随时中断，原文折叠后也能用顶部的喇叭按钮控制。单词本展开「阅读语境」后同样可以朗读。
+
+句子朗读在本机完成，无需等待翻译。安装 [Kokoro 本地语音](docs/KOKORO.md) 后，原文和阅读语境优先使用美式女声 `af_heart`。常驻程序启动时会预加载本地模型。选中段落并按下快捷键后，Kokoro 会在本地提前合成开头，点击后才播放。近期朗读的片段只在内存中保留，便于重播，隐藏窗口时清除。未安装时使用已配置的 Piper 或 `espeak-ng`。悬停在朗读按钮上可以查看当前引擎。
+
 ### 2. 重点词汇：只解释值得关注的词
 
 不是把段落里的每一个单词机械地列出来，而是挑选相对较难、少见、具有技术含义或语境特殊的词汇。
 
-例如，`checkpoints` 在发现协议中指需要进行授权验证的节点，`scalable` 强调能够适应规模增长的能力。词汇卡片提供语境释义、可用的原形与美式音标，并支持朗读和收藏。
+例如，`checkpoints` 在发现协议中指需要进行授权验证的节点，`scalable` 强调能够适应规模增长的能力。词汇卡片提供语境释义、可用的原形、英式 DJ 音标与美式音标，并支持朗读和收藏。
 
 ![折叠原文与译文后查看重点词汇及语境释义](docs/assets/screenshots/vocabulary.webp)
 
@@ -159,9 +163,11 @@ Seltrans 的分析原则是：**词汇精选，表达尽量完整。** 尽量发
 
 ### 4. 单词查询：轻量的词典式体验
 
-只选中一个单词时，Seltrans 会自动进入单词模式，无需手动切换。提供按词性组织的常见中文释义、可用的美式音标、发音和一键收藏。
+只选中一个单词时，Seltrans 会自动进入单词模式，无需手动切换。提供按词性组织的常见中文释义、可用的英式 DJ 音标与美式音标、美音朗读和一键收藏。
 
-美式 IPA 来自本地 ipa-dict / CMUdict 衍生词典数据，而非由大模型编造；朗读优先使用可用的美式词典录音并进行本地缓存，必要时回退到本地 Piper（已安装时）或 eSpeak NG。
+音标离线查询。**英 DJ** 来自 [Britfone](https://github.com/JoseLlarena/Britfone) 英式词表，**美** 来自 ipa-dict / CMUdict。段落中若只有原形的英式读音，会标注「英 DJ · 原形」。单词本按词条标题查询，已有收藏无需重新保存。
+
+朗读优先使用美式词典录音并进行本地缓存，必要时回退到本地 Piper（已安装时）或 eSpeak NG。
 
 ![单词模式：音标、朗读及常见释义](docs/assets/screenshots/word-mode.webp)
 
@@ -189,7 +195,7 @@ Seltrans 的分析原则是：**词汇精选，表达尽量完整。** 尽量发
 
 ## 隐私与数据
 
-Seltrans 不监控剪贴板，不会因为选中文本发生变化而自动翻译。只有主动触发快捷键才会读取选区；选中的文本会发送给你配置的 AI 服务，远程服务可能按照其自身政策处理或保留这些文本。点击朗读时可能按需获取词典音频。请勿将机密文本发送给不可信的服务。
+Seltrans 不监控剪贴板，不会因为选中文本发生变化而自动翻译。只有主动触发快捷键才会读取选区；选中的文本会发送给你配置的 AI 服务，远程服务可能按照其自身政策处理或保留这些文本。朗读单词或短语时可能按需获取词典音频。原文和阅读语境朗读只使用本地语音合成。请勿将机密文本发送给不可信的服务。
 
 | 默认路径 | 用途 |
 | --- | --- |
@@ -239,4 +245,4 @@ Seltrans 使用 Rust、GTK4 和 libadwaita 开发。轻量触发程序在窗口�
 
 ## 开源许可
 
-本项目源码采用 [MIT License](LICENSE) 开源；发行包内置的美式音标词表（`ipa-dict` / `CMUdict`）及第三方依赖许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本项目源码采用 [MIT License](LICENSE) 开源；发行包内置的英美音标词表（`Britfone`、`ipa-dict` / `CMUdict`）及第三方依赖许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

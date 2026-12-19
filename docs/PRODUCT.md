@@ -221,7 +221,7 @@ The detailed lexical view should support:
 - US pronunciation when available;
 - UK pronunciation when available;
 - playback for words;
-- later: playback for complete example/source sentences.
+- on-demand local playback of a selected sentence or full source passage, including saved reading contexts.
 
 Speech should be behind a provider boundary so the implementation can use:
 

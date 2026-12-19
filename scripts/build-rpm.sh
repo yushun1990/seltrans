@@ -71,6 +71,7 @@ cp "$ROOT_DIR/packaging/desktop/io.github.yushun1990.seltrans.desktop" \
    "$STAGE_DIR/share/applications/io.github.yushun1990.seltrans.desktop"
 cp -r "$ROOT_DIR/packaging/icons/hicolor" "$STAGE_DIR/share/icons/hicolor"
 cp "$ROOT_DIR/scripts/install-autostart.py" "$STAGE_DIR/share/seltrans/install-autostart.py"
+install -Dpm 0644 "$ROOT_DIR/docs/KOKORO.md" "$STAGE_DIR/doc/docs/KOKORO.md"
 cp "$ROOT_DIR/README.md" "$STAGE_DIR/doc/README.md"
 cp "$ROOT_DIR/README.en.md" "$STAGE_DIR/doc/README.en.md"
 cp "$ROOT_DIR/docs/config.example.toml" "$STAGE_DIR/doc/config.example.toml"

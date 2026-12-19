@@ -35,7 +35,7 @@ use seltrans_core::classifier::{classify_selection, trim_selection_punctuation};
 use seltrans_core::domain::{LearningItemKind, SaveDraft, SelectionMode};
 use seltrans_core::ipc::Invocation;
 use seltrans_core::notebook::LearningRepository;
-use seltrans_core::pronunciation::us_ipa;
+use seltrans_core::pronunciation::{dj_ipa, us_ipa};
 
 /// Cooldown after auto-collapsing or auto-expanding the passage panel so
 /// trackpad inertia never causes rapid oscillation.
@@ -599,7 +599,7 @@ struct PassageView {
 }
 
 impl PassageView {
-    fn new(overlay: &adw::ToastOverlay) -> Self {
+    fn new(overlay: &adw::ToastOverlay, speech: &Rc<SpeechPlayer>) -> Self {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         root.set_vexpand(true);
 
@@ -652,8 +652,10 @@ impl PassageView {
         collapsed_bar_btn.add_css_class("collapsed-passage-bar");
         collapsed_bar_btn.set_tooltip_text(Some("点击展开原文与译文"));
 
+        collapsed_bar_btn.set_hexpand(true);
         let bar_wrap = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
+            .orientation(gtk::Orientation::Horizontal)
+            .spacing(6)
             .margin_top(10)
             .margin_bottom(6)
             .margin_start(20)
@@ -707,14 +709,38 @@ impl PassageView {
         legend_box.append(&legend_expr);
         source_header.append(&legend_box);
 
+        let source_label = selectable_label(None);
+        source_label.add_css_class("source-text");
+        let read = source_speech_button(&source_label, speech, overlay);
+        source_header.append(&read);
+
+        // Keep the same start/stop control available when notes collapse the source.
+        let compact = gtk::ToggleButton::new();
+        compact.add_css_class("flat");
+        compact.add_css_class("speech-icon-btn");
+        compact.set_icon_name("audio-volume-high-symbolic");
+        compact.set_sensitive(read.is_sensitive());
+        compact.set_focus_on_click(false);
+        compact.connect_toggled(|button| {
+            button.set_icon_name(if button.is_active() {
+                "media-playback-stop-symbolic"
+            } else {
+                "audio-volume-high-symbolic"
+            });
+        });
+        read.bind_property("active", &compact, "active")
+            .bidirectional()
+            .build();
+        read.bind_property("tooltip-text", &compact, "tooltip-text")
+            .sync_create()
+            .build();
+        bar_wrap.append(&compact);
+
         let copy_source = copy_button("复制原文", "已复制原文", overlay, {
             let source_plain = source_plain.clone();
             move || source_plain.borrow().clone()
         });
         source_header.append(&copy_source);
-
-        let source_label = selectable_label(None);
-        source_label.add_css_class("source-text");
 
         source_card.append(&source_header);
         source_card.append(&source_label);
@@ -1371,6 +1397,7 @@ pub fn run(
 
         let overlay = adw::ToastOverlay::new();
         let speech = Rc::new(SpeechPlayer::new());
+        speech.preload_voice();
         window.connect_hide(glib::clone!(
             #[strong]
             speech,
@@ -1379,14 +1406,14 @@ pub fn run(
         app.connect_shutdown(glib::clone!(
             #[strong]
             speech,
-            move |_| speech.stop()
+            move |_| speech.shutdown()
         ));
 
         let provider_handle = ProviderHandle::load_default();
         let notebook = NotebookHandle::new(repository.clone());
         let style_manager = adw::StyleManager::default();
 
-        let passage_view = PassageView::new(&overlay);
+        let passage_view = PassageView::new(&overlay, &speech);
         let word_view = WordView::new(&overlay);
         let notebook_view = NotebookView::new(
             notebook.clone(),
@@ -1499,6 +1526,11 @@ pub fn run(
         main_stack.add_named(&word_view.page, Some("word"));
         main_stack.add_named(&notebook_view.root, Some("notebook"));
         main_stack.set_visible_child_name("empty");
+        main_stack.connect_visible_child_notify(glib::clone!(
+            #[strong]
+            speech,
+            move |_| speech.stop()
+        ));
 
         overlay.set_child(Some(&main_stack));
         toolbar.set_content(Some(&overlay));
@@ -1991,6 +2023,7 @@ pub fn run(
                             passage_view.show_loading(trimmed);
                             last_reading_view.set("passage");
                             main_stack.set_visible_child_name("passage");
+                            speech.prepare_passage(trimmed);
                             latest.text
                         }
                     };
@@ -2265,7 +2298,7 @@ fn build_empty_status_page(
         (
             "accessories-dictionary-symbolic",
             "单词模式",
-            "离线美式音标、词典真人朗读、按词性分组释义，并可一键收藏",
+            "离线英式 DJ 与美式音标、美音朗读、按词性分组释义，并可一键收藏",
         ),
         (
             "text-x-generic-symbolic",
@@ -2669,23 +2702,153 @@ fn kind_pill(kind: &ExpressionKind) -> gtk::Label {
     pill
 }
 
-pub fn ipa_inline(ipa: &str) -> gtk::Box {
+fn dj_reading(word: &str, lemma: Option<&str>) -> Option<(&'static str, &'static str)> {
+    dj_ipa(word)
+        .map(|ipa| ("英 DJ", ipa))
+        .or_else(|| lemma.and_then(dj_ipa).map(|ipa| ("英 DJ · 原形", ipa)))
+}
+
+pub fn ipa_inline(word: &str, lemma: Option<&str>, saved_us: Option<&str>) -> Option<gtk::Box> {
+    let us = us_ipa(word).or(saved_us);
+    let dj = dj_reading(word, lemma);
+    if us.is_none() && dj.is_none() {
+        return None;
+    }
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    if let Some((badge, ipa)) = dj {
+        row.append(&ipa_entry(badge, ipa, "英式 DJ 音标 · Britfone"));
+    }
+    if let Some(ipa) = us {
+        row.append(&ipa_entry(
+            "美",
+            ipa,
+            "美式英语词典音标 · ipa-dict / CMUdict",
+        ));
+    }
+    Some(row)
+}
+
+fn ipa_entry(accent: &str, ipa: &str, tooltip: &str) -> gtk::Box {
     let row = gtk::Box::builder()
         .orientation(gtk::Orientation::Horizontal)
         .spacing(6)
         .valign(gtk::Align::Center)
         .build();
-    let badge = gtk::Label::new(Some("美"));
+    let badge = gtk::Label::new(Some(accent));
     badge.add_css_class("ipa-badge");
     badge.set_valign(gtk::Align::Center);
     row.append(&badge);
 
     let label = selectable_label(Some(ipa));
+    // Wrap between variants without breaking a transcription at a stress mark.
+    label.set_wrap_mode(gtk::pango::WrapMode::Word);
+    let attrs = gtk::pango::AttrList::new();
+    let mut start = 0;
+    for variant in ipa.split_inclusive(' ') {
+        let mut span = gtk::pango::AttrInt::new_allow_breaks(false);
+        span.set_start_index(start);
+        span.set_end_index(start + variant.trim_end().len() as u32);
+        attrs.insert(span);
+        start += variant.len() as u32;
+    }
+    label.set_attributes(Some(&attrs));
     label.set_valign(gtk::Align::Center);
     label.add_css_class("ipa-text");
-    label.set_tooltip_text(Some("美式英语词典音标 · ipa-dict / CMUdict"));
+    label.set_tooltip_text(Some(tooltip));
     row.append(&label);
     row
+}
+
+fn source_speech_text(source: &gtk::Label) -> String {
+    // Label text excludes highlight markup. GTK selection indices count characters.
+    let text = source.text();
+    if let Some((start, end)) = source.selection_bounds() {
+        return text
+            .chars()
+            .skip(start as usize)
+            .take((end - start) as usize)
+            .collect();
+    }
+    text.to_string()
+}
+
+pub fn source_speech_button(
+    source: &gtk::Label,
+    speech: &Rc<SpeechPlayer>,
+    overlay: &adw::ToastOverlay,
+) -> gtk::ToggleButton {
+    let hint = speech.passage_hint();
+    let content = adw::ButtonContent::builder()
+        .label("朗读")
+        .icon_name("audio-volume-high-symbolic")
+        .build();
+    let read = gtk::ToggleButton::new();
+    read.set_child(Some(&content));
+    read.add_css_class("flat");
+    read.add_css_class("speech-btn");
+    read.set_focus_on_click(false);
+    read.set_valign(gtk::Align::Center);
+    read.set_sensitive(speech.passage_available());
+    read.set_tooltip_text(Some(hint));
+
+    // A range selection or notebook quote may differ from the Alt+Q text.
+    let hover = gtk::EventControllerMotion::new();
+    hover.connect_enter(glib::clone!(
+        #[weak]
+        source,
+        #[strong]
+        speech,
+        move |_, _, _| speech.prepare_passage(&source_speech_text(&source))
+    ));
+    read.add_controller(hover);
+
+    let active = Rc::new(Cell::new(None));
+    read.connect_toggled(glib::clone!(
+        #[weak]
+        source,
+        #[weak]
+        overlay,
+        #[weak]
+        content,
+        #[strong]
+        speech,
+        move |button| {
+            if !button.is_active() {
+                if active.take().is_some_and(|id| speech.is_current(id)) {
+                    speech.stop();
+                }
+                button.remove_css_class("playing");
+                button.set_tooltip_text(Some(hint));
+                content.set_label("朗读");
+                content.set_icon_name("audio-volume-high-symbolic");
+                return;
+            }
+            let text = source_speech_text(&source);
+            let generation = speech.begin();
+            active.set(Some(generation));
+            button.add_css_class("playing");
+            button.set_tooltip_text(Some("停止朗读"));
+            content.set_label("停止");
+            content.set_icon_name("media-playback-stop-symbolic");
+            let button = button.clone();
+            let speech = speech.clone();
+            let active = active.clone();
+            glib::spawn_future_local(async move {
+                let result = speech.play_passage(&text, generation).await;
+                if active.get() != Some(generation) {
+                    return;
+                }
+                if speech.is_current(generation)
+                    && let Err(error) = result
+                {
+                    show_toast(&overlay, &format!("朗读失败：{error}"));
+                }
+                active.set(None);
+                button.set_active(false);
+            });
+        }
+    ));
+    read
 }
 
 fn speech_button(
@@ -2694,7 +2857,7 @@ fn speech_button(
     overlay: &adw::ToastOverlay,
 ) -> gtk::Button {
     let content = adw::ButtonContent::builder()
-        .label("朗读")
+        .label("美音朗读")
         .icon_name("audio-volume-high-symbolic")
         .build();
     let play = gtk::Button::new();
@@ -2721,12 +2884,13 @@ fn speech_button(
             button.set_sensitive(false);
             button.add_css_class("playing");
             content.set_label("朗读中");
+            let generation = speech.begin();
             glib::spawn_future_local(async move {
-                if let Err(error) = speech.play(&word).await {
+                if let Err(error) = speech.play(&word, generation).await {
                     overlay.add_toast(adw::Toast::new(&format!("朗读失败：{error}")));
                 }
                 button.remove_css_class("playing");
-                content.set_label("朗读");
+                content.set_label("美音朗读");
                 button.set_sensitive(true);
             });
         }
@@ -2758,8 +2922,9 @@ pub fn speech_icon_button(
             let overlay = overlay.clone();
             button.set_sensitive(false);
             button.add_css_class("playing");
+            let generation = speech.begin();
             glib::spawn_future_local(async move {
-                if let Err(error) = speech.play(&phrase).await {
+                if let Err(error) = speech.play(&phrase, generation).await {
                     overlay.add_toast(adw::Toast::new(&format!("朗读失败：{error}")));
                 }
                 button.remove_css_class("playing");
@@ -2776,8 +2941,7 @@ fn populate_word_pronunciation(
     speech: &Rc<SpeechPlayer>,
     overlay: &adw::ToastOverlay,
 ) {
-    if let Some(ipa) = us_ipa(word) {
-        let ipa_row = ipa_inline(ipa);
+    if let Some(ipa_row) = ipa_inline(word, None, None) {
         ipa_row.set_hexpand(true);
         container.append(&ipa_row);
     } else {
@@ -2862,8 +3026,8 @@ fn render_vocabulary(
         top.append(&actions);
         row_content.append(&top);
 
-        if let Some(surface_ipa) = us_ipa(&note.surface) {
-            row_content.append(&ipa_inline(surface_ipa));
+        if let Some(row) = ipa_inline(&note.surface, note.lemma.as_deref(), None) {
+            row_content.append(&row);
         }
 
         let meaning = selectable_label(Some(&note.contextual_meaning));
@@ -2972,6 +3136,20 @@ fn single_line_preview(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_lemma_readings_only_when_the_selected_form_is_missing() {
+        let lemma = Some("acknowledge");
+        assert_eq!(
+            dj_reading("acknowledged", lemma),
+            Some(("英 DJ", "/əkˈnɒlɪdʒd/"))
+        );
+        assert_eq!(
+            dj_reading("acknowledges", lemma),
+            Some(("英 DJ · 原形", "/əkˈnɒlɪdʒ/"))
+        );
+        assert_eq!(dj_reading("acknowledges", None), None);
+    }
 
     #[test]
     fn formats_word_senses_for_clipboard() {
@@ -3180,7 +3358,7 @@ that can quickly get out of hand.";
                 let overlay = adw::ToastOverlay::new();
                 let speech = Rc::new(SpeechPlayer::new());
 
-                let passage_view = PassageView::new(&overlay);
+                let passage_view = PassageView::new(&overlay, &speech);
                 let word_view = WordView::new(&overlay);
                 let notebook_view = NotebookView::new(
                     notebook.clone(),
@@ -3307,7 +3485,7 @@ that can quickly get out of hand.";
             w.main_stack.set_visible_child_name("passage");
         });
 
-        // 3. Word mode: headword + US IPA + speech + Save + structured POS meanings.
+        // 3. Word mode: headword + DJ and US IPA + speech + Save + structured POS meanings.
         capture_scene("word-mode.png", 760, 440, &|w| {
             w.mode_badge.set_text("单词");
             w.word_view

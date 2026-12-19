@@ -135,7 +135,7 @@ Tasks:
 - lemma normalization
 - DictionaryProvider boundary
 - [x] offline US IPA from ipa-dict
-- UK variants where available
+- [x] offline British DJ transcriptions from Britfone in word, passage vocabulary and notebook views
 - [x] common Chinese meanings grouped by part of speech
 - contextual meaning from analysis provider
 - examples
@@ -168,8 +168,8 @@ Exit condition: saved knowledge is durable and retains why it mattered.
 
 - dictionary audio where available
 - SpeechProvider abstraction
-- system/local TTS fallback
-- sentence playback
+- [x] optional local Kokoro neural sentence playback with Piper and eSpeak NG support
+- [x] local sentence and passage playback with a stop control in reading and saved contexts
 - playback state/error UX
 
 Exit condition: pronunciation is dependable enough for daily learning use.
